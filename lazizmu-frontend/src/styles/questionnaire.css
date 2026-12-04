@@ -1,0 +1,210 @@
+.assessment-questionnaire {
+  margin: 0 0 16px;
+  padding: 20px;
+  border: 1px solid #dce5e2;
+  border-left: 4px solid #16735a;
+  background: #fff;
+  color: #172d35;
+  text-align: left;
+}
+
+.assessment-questionnaire__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e6ece9;
+}
+
+.assessment-questionnaire__header h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.assessment-questionnaire__header p {
+  margin: 5px 0 0;
+  color: #60737a;
+  font-size: 13px;
+}
+
+.assessment-questionnaire__header .assessment-questionnaire__eyebrow {
+  margin: 0 0 4px;
+  color: #16735a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.assessment-questionnaire__count {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  background: #e7f2ee;
+  color: #155e49;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.assessment-questionnaire__list {
+  display: grid;
+}
+
+.assessment-questionnaire__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 260px);
+  gap: 22px;
+  align-items: start;
+  padding: 18px 0;
+  border-bottom: 1px solid #edf1ef;
+}
+
+.assessment-questionnaire__item-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.assessment-questionnaire__number {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  background: #fff0e6;
+  color: #b94a08;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.assessment-questionnaire__item-heading p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.assessment-questionnaire__meta {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+
+.assessment-questionnaire__meta span {
+  padding: 3px 7px;
+  background: #f0f4f2;
+  color: #48635b;
+  font-size: 11px;
+}
+
+.assessment-questionnaire__answer,
+.assessment-questionnaire__revision {
+  display: grid;
+  gap: 6px;
+}
+
+.assessment-questionnaire__answer label,
+.assessment-questionnaire__revision label {
+  color: #465c62;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.assessment-questionnaire input,
+.assessment-questionnaire textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border: 1px solid #b8c8c3;
+  border-radius: 2px;
+  background: #fff;
+  color: #172d35;
+  font: inherit;
+  font-size: 14px;
+}
+
+.assessment-questionnaire textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.assessment-questionnaire input:focus-visible,
+.assessment-questionnaire textarea:focus-visible,
+.assessment-questionnaire button:focus-visible {
+  outline: 3px solid #f6a66f;
+  outline-offset: 2px;
+}
+
+.assessment-questionnaire input:disabled,
+.assessment-questionnaire textarea:disabled {
+  background: #f5f7f6;
+  color: #53676d;
+}
+
+.assessment-questionnaire__revision {
+  margin-top: 16px;
+}
+
+.assessment-questionnaire__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.assessment-questionnaire__actions span,
+.assessment-questionnaire__status,
+.assessment-questionnaire__legacy {
+  color: #60737a;
+  font-size: 13px;
+}
+
+.assessment-questionnaire__actions button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 0;
+  background: #16735a;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assessment-questionnaire__actions button:disabled {
+  background: #9eb4ad;
+  cursor: not-allowed;
+}
+
+.assessment-questionnaire__error {
+  padding: 10px 12px;
+  background: #fff0ed;
+  color: #9b3425;
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .assessment-questionnaire {
+    padding: 15px;
+  }
+
+  .assessment-questionnaire__item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+  }
+
+  .assessment-questionnaire__answer {
+    padding-left: 42px;
+  }
+
+  .assessment-questionnaire__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .assessment-questionnaire__actions button {
+    width: 100%;
+  }
+}

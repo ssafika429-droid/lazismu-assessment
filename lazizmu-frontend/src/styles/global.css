@@ -1,0 +1,17 @@
+/* Pastikan HTML, BODY, dan root app menutup seluruh layar penuh */
+html, body, #root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  background-color: #f4f6f9;
+  box-sizing: border-box;
+}
+
+*, *:before, *:after {
+  box-sizing: border-box;
+}
+
+aside, aside span, aside div, aside a {
+  font-weight: bold !important;
+}

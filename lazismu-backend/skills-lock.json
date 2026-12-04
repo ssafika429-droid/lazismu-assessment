@@ -1,0 +1,301 @@
+{
+  "version": 2,
+  "skills": {
+    "Brainstorming Ideas Into Designs": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/brainstorming/SKILL.md",
+      "computedHash": "46535a9f2ba88a1d891d527851e6ba1871792fcf59277d31abd463c0d9f9f7fe",
+      "installMode": "copy"
+    },
+    "Code Review Reception": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/receiving-code-review/SKILL.md",
+      "computedHash": "154794ffe1474a348b344c76ab8b6e7f73e08038f7b984fe7b7d7571d38ac16e",
+      "installMode": "copy"
+    },
+    "Collision-Zone Thinking": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/collision-zone-thinking/SKILL.md",
+      "computedHash": "754a5dc6a51b8379549276bf12feb7d66778aad07f7d1dd8a8b1276a43e835ce",
+      "installMode": "copy"
+    },
+    "Condition-Based Waiting": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/testing/condition-based-waiting/SKILL.md",
+      "computedHash": "49d30b98f84ed4452b2e18b100320cdcf38a168defb10f23e7fcfb5b7a7bdd3e",
+      "installMode": "copy"
+    },
+    "Defense-in-Depth Validation": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/debugging/defense-in-depth/SKILL.md",
+      "computedHash": "a82e9c8217a59ebc52a7cc6f92baacdc6bbcfec61f8ed6e5a04bcbf3f19938ef",
+      "installMode": "copy"
+    },
+    "Dispatching Parallel Agents": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/dispatching-parallel-agents/SKILL.md",
+      "computedHash": "d5e3d02ae46ca6371f087fcfe45d81cd01d8a9718122ee5d14f76489e060cb72",
+      "installMode": "copy"
+    },
+    "Executing Plans": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/executing-plans/SKILL.md",
+      "computedHash": "a0ee8efe282afb722c52da3001ce8c17e923dd35f8fb904764105eb54f26e3ea",
+      "installMode": "copy"
+    },
+    "Finishing a Development Branch": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/finishing-a-development-branch/SKILL.md",
+      "computedHash": "5c7bd1e56d2c9e45ed1b37216a0f89db61ecd29c3bb4ed9c8993429768125f30",
+      "installMode": "copy"
+    },
+    "Gardening Skills Wiki": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/meta/gardening-skills-wiki/SKILL.md",
+      "computedHash": "a57261d0cf8b400003276d54877070cb64c0e72c14123f113f19406b59207198",
+      "installMode": "copy"
+    },
+    "Getting Started with Skills": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/using-skills/SKILL.md",
+      "computedHash": "7af39bb1de9e4322437e4253df11b0b8711c52419989fee5ebdca57ad6b875cb",
+      "installMode": "copy"
+    },
+    "Inversion Exercise": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/inversion-exercise/SKILL.md",
+      "computedHash": "1db136d96c99aac9823617f4768f291524d65135f0faf297fcb1f08284d2b219",
+      "installMode": "copy"
+    },
+    "Meta-Pattern Recognition": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/meta-pattern-recognition/SKILL.md",
+      "computedHash": "f1d23870c6f643bef4bf4c3f589d274985a8f956cf81d35dad82cf20f4d6b105",
+      "installMode": "copy"
+    },
+    "Preserving Productive Tensions": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/architecture/preserving-productive-tensions/SKILL.md",
+      "computedHash": "2b08bd86c37951660f77989fa6aa911d2809b27e6926eebc3b3da7bc60f8c174",
+      "installMode": "copy"
+    },
+    "Pulling Updates from Skills Repository": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/meta/pulling-updates-from-skills-repository/SKILL.md",
+      "computedHash": "dfb1643a7a7663652dd2223180fed1274465e3ee8653463bd97098c19fe119a6",
+      "installMode": "copy"
+    },
+    "Remembering Conversations": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/remembering-conversations/SKILL.md",
+      "computedHash": "314b40a7944ded9faa59ca50b89e09b54ecd3985d1479fd2b20e8be07e2ccf1b",
+      "installMode": "copy"
+    },
+    "Requesting Code Review": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/requesting-code-review/SKILL.md",
+      "computedHash": "18cb862f0a16e3f0e8347693b061af39715c3f9edf0a2cda8610555e0bd899b0",
+      "installMode": "copy"
+    },
+    "Root Cause Tracing": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/debugging/root-cause-tracing/SKILL.md",
+      "computedHash": "ddd5c1a8ac8a32d89afa191cf0c9c680b2fda5e313e6c093ce4c790e0392d152",
+      "installMode": "copy"
+    },
+    "Scale Game": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/scale-game/SKILL.md",
+      "computedHash": "7f55b57f6a39f3c17672ee5bdfaa2033539a9fc0d750a8e770405511f74b201b",
+      "installMode": "copy"
+    },
+    "Sharing Skills": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/meta/sharing-skills/SKILL.md",
+      "computedHash": "1b992cccf43c9dcac18dbe18cc346341df0a9b01741f11489347b80120592d9a",
+      "installMode": "copy"
+    },
+    "Simplification Cascades": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/simplification-cascades/SKILL.md",
+      "computedHash": "cfcf9bb5ab42f84c2911674355591992c25875cb765aea3cab47fda4b0948a6a",
+      "installMode": "copy"
+    },
+    "Subagent-Driven Development": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/subagent-driven-development/SKILL.md",
+      "computedHash": "981dfbc3a8a1acdee1ecda518b1f124a8f55f29e22b1eaee791af61c7301b1b7",
+      "installMode": "copy"
+    },
+    "Systematic Debugging": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/debugging/systematic-debugging/SKILL.md",
+      "computedHash": "fa725e5c27a212482b738856c81b97fd06053fd8724152c6402291dfb1a8f79a",
+      "installMode": "copy"
+    },
+    "Test-Driven Development (TDD)": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/testing/test-driven-development/SKILL.md",
+      "computedHash": "1e81dffc0cf0d4277ef6bcd8110b4e086cf3033b4691a50ae5292ac56563c0a4",
+      "installMode": "copy"
+    },
+    "Testing Anti-Patterns": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/testing/testing-anti-patterns/SKILL.md",
+      "computedHash": "0d10aefd347425de2d3396c5d8c9a2f6b7a2dba78b139de859c342405fad836b",
+      "installMode": "copy"
+    },
+    "Testing Skills With Subagents": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/meta/testing-skills-with-subagents/SKILL.md",
+      "computedHash": "f1f3a88000a0692ef1ba4d759981a909d7a161f093098dd35da8c6ead9f61d6b",
+      "installMode": "copy"
+    },
+    "Tracing Knowledge Lineages": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/research/tracing-knowledge-lineages/SKILL.md",
+      "computedHash": "0a63cd5bb7bd1ccfadb9210644f3103ab628cbeecce2fd32e13b20c3b16cb471",
+      "installMode": "copy"
+    },
+    "Using Git Worktrees": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/using-git-worktrees/SKILL.md",
+      "computedHash": "e5a69cedcf1dfd446ffdf8de907a3e7f942b2597283b415e61a47f9b0f2b1a2d",
+      "installMode": "copy"
+    },
+    "Verification Before Completion": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/debugging/verification-before-completion/SKILL.md",
+      "computedHash": "cf4438a593b52dbc17dfc3394c9b6a6b3ff12b6dc52612587d3d5b4ebd5924e5",
+      "installMode": "copy"
+    },
+    "When Stuck - Problem-Solving Dispatch": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/problem-solving/when-stuck/SKILL.md",
+      "computedHash": "20b65baf87427fbaecaa4284a4612b6404e4ea0a1fc3b76dd96526748f083a5d",
+      "installMode": "copy"
+    },
+    "Writing Plans": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/collaboration/writing-plans/SKILL.md",
+      "computedHash": "e7ac812ef7d5b58122551436b2bb4ef036360551e32bbc16838f82c5b1acb9b3",
+      "installMode": "copy"
+    },
+    "Writing Skills": {
+      "source": "obra/superpowers-skills",
+      "commit": "cdcd624ad3fd8026deb692e565351854569798dd",
+      "sourceType": "github",
+      "skillPath": "skills/meta/writing-skills/SKILL.md",
+      "computedHash": "f85a5b48c03a4a4fd906fbf1217c959ba78eaf53ffa1e57c5e9aa2b81fe6cce5",
+      "installMode": "copy"
+    },
+    "ponytail": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
+      "installMode": "copy"
+    },
+    "ponytail-audit": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-audit/SKILL.md",
+      "computedHash": "20dca08a5d047285c61702d496317eb84f501bbd573a45f3c8f93fdb3cecde4c",
+      "installMode": "copy"
+    },
+    "ponytail-debt": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-debt/SKILL.md",
+      "computedHash": "6bcafbbd5d7ab3c09fbe1b040c2c8f3d0aae3c7e6e24339be253af354ab5cacd",
+      "installMode": "copy"
+    },
+    "ponytail-gain": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-gain/SKILL.md",
+      "computedHash": "8dc7d5a5314e0720ff2e2b740486314b4607765181ede820f6b7e86a3d5fd814",
+      "installMode": "copy"
+    },
+    "ponytail-help": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-help/SKILL.md",
+      "computedHash": "decfe28950443ddc04cf06badab1ebe325d149bc7dccdd3ce43ff8be27d92103",
+      "installMode": "copy"
+    },
+    "ponytail-review": {
+      "source": "DietrichGebert/ponytail",
+      "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "sourceType": "github",
+      "skillPath": "skills/ponytail-review/SKILL.md",
+      "computedHash": "fe7b781db99ce79d931cdc798b3fbccd84b82538de4a3fc5f6d9d466946d1458",
+      "installMode": "copy"
+    }
+  }
+}
