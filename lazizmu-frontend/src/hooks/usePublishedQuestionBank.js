@@ -5,7 +5,32 @@ import {
 } from "../services/api";
 import { getAssessmentTypeCode } from "../services/assessmentContract";
 
-export default function usePublishedQuestionBank(assessmentType) {
+// Daftar jenis asesmen jarang berubah: simpan sebentar dan bagikan antar komponen agar
+// berpindah halaman tidak mengulang request yang sama. Dimatikan saat test.
+const TYPES_CACHE_MS = import.meta.env.MODE === "test" ? 0 : 60_000;
+let typesCache = { at: 0, promise: null };
+
+export function clearAssessmentTypesCache() {
+  typesCache = { at: 0, promise: null };
+}
+
+function loadAssessmentTypes() {
+  if (TYPES_CACHE_MS > 0 && typesCache.promise && Date.now() - typesCache.at < TYPES_CACHE_MS) {
+    return typesCache.promise;
+  }
+  const promise = assessmentTypeService.list();
+  if (TYPES_CACHE_MS > 0) {
+    typesCache = { at: Date.now(), promise };
+    promise.catch(() => {
+      if (typesCache.promise === promise) clearAssessmentTypesCache();
+    });
+  }
+  return promise;
+}
+
+// enabled=false: tidak ada request sama sekali (dipakai saat membuka asesmen yang sudah ada,
+// yang memakai snapshot-nya sendiri dan tidak memerlukan formulir terbit).
+export default function usePublishedQuestionBank(assessmentType, { enabled = true } = {}) {
   const assessmentTypeCode = getAssessmentTypeCode(assessmentType);
   const [result, setResult] = useState({
     typeCode: null,
@@ -17,11 +42,12 @@ export default function usePublishedQuestionBank(assessmentType) {
   const [requestNumber, setRequestNumber] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let active = true;
 
     const load = async () => {
       try {
-        const response = await assessmentTypeService.list();
+        const response = await loadAssessmentTypes();
         const types = response.data?.data;
         if (!Array.isArray(types)) {
           throw new Error("Respons jenis asesmen tidak sesuai kontrak.");
@@ -74,18 +100,24 @@ export default function usePublishedQuestionBank(assessmentType) {
               configuration: null,
               assessmentTypeId: typeId,
               assessmentTypes: types,
-              status: error.response?.status === 404 ? "missing" : "error",
+              status: error.response?.status === 404
+                ? "missing"
+                : error.response?.status === 403 || error.response?.status === 401
+                  ? "forbidden"
+                  : "error",
+              httpStatus: error.response?.status ?? null,
             });
           }
         }
-      } catch {
+      } catch (error) {
         if (active) {
           setResult({
             typeCode: assessmentTypeCode,
             configuration: null,
             assessmentTypeId: null,
             assessmentTypes: [],
-            status: "error",
+            status: error?.response?.status === 403 || error?.response?.status === 401 ? "forbidden" : "error",
+            httpStatus: error?.response?.status ?? null,
           });
         }
       }
@@ -96,7 +128,18 @@ export default function usePublishedQuestionBank(assessmentType) {
     return () => {
       active = false;
     };
-  }, [assessmentTypeCode, requestNumber]);
+  }, [assessmentTypeCode, requestNumber, enabled]);
+
+  if (!enabled) {
+    return {
+      configuration: null,
+      status: "idle",
+      assessmentTypeId: null,
+      assessmentTypes: [],
+      httpStatus: null,
+      reload: () => {},
+    };
+  }
 
   return {
     configuration: result.typeCode === assessmentTypeCode
@@ -109,6 +152,7 @@ export default function usePublishedQuestionBank(assessmentType) {
     assessmentTypes: result.typeCode === assessmentTypeCode
       ? result.assessmentTypes
       : [],
+    httpStatus: result.typeCode === assessmentTypeCode ? result.httpStatus ?? null : null,
     reload: () => setRequestNumber((current) => current + 1),
   };
 }

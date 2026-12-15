@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import SidebarManager from "./SidebarManager";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function NotifikasiManager() {
   const navigate = useNavigate();
@@ -101,8 +102,8 @@ export default function NotifikasiManager() {
 
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               {isLoading && <p role="status">Memuat notifikasi...</p>}
-              {error && <p role="alert">{error}</p>}
-              {actionError && <p role="alert">{actionError}</p>}
+              {error && <Alert variant="error">{error}</Alert>}
+              {actionError && <Alert variant="error">{actionError}</Alert>}
               {filteredNotif.length === 0 ? (
                 <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "40px", textAlign: "center", border: "1px solid #e2e8f0", color: "#64748b" }}>
                   Tidak ada notifikasi saat ini.

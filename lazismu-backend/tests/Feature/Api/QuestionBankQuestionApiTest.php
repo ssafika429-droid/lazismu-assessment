@@ -448,6 +448,70 @@ class QuestionBankQuestionApiTest extends TestCase
         );
     }
 
+    public function test_new_question_revision_keeps_published_configuration_and_started_assessment_snapshot(): void
+    {
+        $actor = $this->createActor();
+        $type = $this->createType();
+        $configuration = $this->createPublishedQuestionBankConfiguration($type, $actor);
+        $employee = $this->createEmployee();
+        $periodId = $this->createPeriod();
+
+        $assessmentId = (int) $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/assessments', [
+                'employee_id' => $employee->id,
+                'assessment_type_id' => $type->id,
+                'assessment_period_id' => $periodId,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+        $questionId = $configuration['question_ids'][0];
+        $itemId = $configuration['item_ids'][0];
+        $versionBefore = DB::table('question_versions')
+            ->where('question_id', $questionId)
+            ->first();
+        $snapshotBefore = DB::table('assessment_question_snapshots')
+            ->where('assessment_id', $assessmentId)
+            ->where('configuration_item_id', $itemId)
+            ->first();
+
+        $this->assertNotNull($snapshotBefore);
+
+        $newVersionId = (int) $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/question-bank/questions/'.$questionId.'/versions', [
+                ...$this->scorePayload(),
+                'prompt' => 'Revisi kalimat soal setelah asesmen berjalan.',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->assertNotSame((int) $versionBefore->id, $newVersionId);
+
+        // Revisi lama tetap utuh dan konfigurasi terbit tetap menunjuk revisi lama.
+        $this->assertDatabaseHas('question_versions', [
+            'id' => $versionBefore->id,
+            'prompt' => $versionBefore->prompt,
+            'version_number' => $versionBefore->version_number,
+        ]);
+        $this->assertDatabaseHas('question_bank_configurations', [
+            'id' => $configuration['configuration_id'],
+            'status' => 'PUBLISHED',
+        ]);
+        $this->assertDatabaseHas('question_bank_configuration_items', [
+            'id' => $itemId,
+            'question_id' => $questionId,
+            'question_version_id' => $versionBefore->id,
+        ]);
+
+        // Snapshot asesmen yang sudah dimulai tidak ikut berubah.
+        $this->assertSame(
+            (array) $snapshotBefore,
+            (array) DB::table('assessment_question_snapshots')
+                ->where('assessment_id', $assessmentId)
+                ->where('configuration_item_id', $itemId)
+                ->first(),
+        );
+    }
+
     public function test_archived_question_cannot_receive_a_new_version_and_returns_conflict(): void
     {
         $actor = $this->createActor();

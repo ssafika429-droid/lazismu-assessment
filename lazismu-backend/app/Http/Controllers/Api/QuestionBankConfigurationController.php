@@ -82,6 +82,19 @@ class QuestionBankConfigurationController extends Controller
         ]);
     }
 
+    public function activate(
+        Request $request,
+        QuestionBankConfiguration $configuration,
+        QuestionBankConfigurationService $service,
+    ): JsonResponse {
+        $configuration = $service->activate($this->actor($request), (int) $configuration->id);
+
+        return response()->json([
+            'message' => 'Formulir berhasil diaktifkan. Hanya berlaku untuk asesmen baru.',
+            'data' => QuestionBankConfigurationResource::make($configuration),
+        ]);
+    }
+
     public function publish(
         Request $request,
         QuestionBankConfiguration $configuration,

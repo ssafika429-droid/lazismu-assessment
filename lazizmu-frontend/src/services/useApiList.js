@@ -3,19 +3,30 @@ import { getApiErrorMessage, unwrapApiList } from "./api";
 
 const identity = (item) => item;
 
+// Skor resmi = persentase berbobot (0–100%). Total mentah dan rata-rata hanya pendukung.
+export const toNumber = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+export const formatOfficialScore = (percentage) => {
+  const number = toNumber(percentage);
+  return number === null ? "" : `${number.toFixed(2)}%`;
+};
+
 export const normalizeAssessmentRecord = (record) => {
   const employee = record.employee || record.candidate || {};
   const assessmentType = record.assessment_type;
   const period = record.assessment_period ?? record.period;
   const promotion = record.promotion_detail || {};
-  const score = record.score ?? record.total_score ?? record.skor ?? "";
+  const officialScore = toNumber(record.score_percentage);
   const attendance = record.attendance || {};
   const assessmentTypeName = typeof assessmentType === "object"
     ? assessmentType?.name || assessmentType?.code || ""
     : assessmentType || record.jenis || "";
-  const periodName = typeof period === "object"
+  const periodName = (typeof period === "object"
     ? period?.name || ""
-    : period || record.periode || "";
+    : period || record.periode || "") || attendance.period_name || "";
 
   return {
     ...record,
@@ -29,11 +40,18 @@ export const normalizeAssessmentRecord = (record) => {
     jenis: assessmentTypeName,
     jenisAsesmen: assessmentTypeName || record.jenisAsesmen || "",
     periode: periodName,
-    skor: typeof score === "object" ? score.value ?? score.total ?? "" : score,
+    skor: officialScore === null ? (record.skor ?? "") : formatOfficialScore(officialScore),
+    skorNumerik: officialScore,
+    totalMentah: toNumber(record.total_score),
+    rataRata: toNumber(record.average_score),
     status: record.status || "",
-    kehadiran: record.attendance_rate ?? attendance.attendance_percentage ?? attendance.rate ?? "",
+    hasilAkhir: record.final_result || "",
+    kehadiran: record.attendance_rate
+      ?? (attendance.attendance_percentage != null ? `${attendance.attendance_percentage}%` : attendance.rate)
+      ?? "",
     masaStudi: record.study_period || periodName,
-    tglSubmit: record.submitted_at || record.created_at || record.tglSubmit || "",
+    tglSubmit: String(record.submitted_at || record.created_at || record.tglSubmit || "").slice(0, 10),
+    tanggal: String(record.submitted_at || record.created_at || record.tanggal || "").slice(0, 10),
     review_status: record.review_status || record.review?.status || "",
     approval_status: record.approval_status || record.approval?.status || "",
   };
@@ -57,10 +75,13 @@ export const normalizeReportRecord = (record) => {
     }),
     assessmentId: record.id,
     id: String(record.assessment_code ?? record.id ?? ""),
-    skor: record.average_score ?? record.total_score ?? "",
-    nilaiSkor: record.average_score ?? record.total_score ?? "",
-    persentase: percentage == null ? "" : `${percentage}%`,
-    persenSkor: percentage == null ? "" : `${percentage}%`,
+    skor: formatOfficialScore(percentage),
+    nilaiSkor: formatOfficialScore(percentage),
+    persentase: formatOfficialScore(percentage),
+    persenSkor: formatOfficialScore(percentage),
+    detailMentah: toNumber(record.total_score) === null
+      ? ""
+      : `Total ${toNumber(record.total_score)} · Rata-rata ${toNumber(record.average_score) ?? "—"}`,
     kehadiran: attendance == null ? "—" : `${attendance}%`,
     reviewKadiv: record.kadiv_review?.action ?? "—",
     approvalManager: record.manager_review?.action ?? "—",
@@ -115,6 +136,17 @@ export async function fetchApiListTotal(request, params = {}) {
     throw new Error("Respons paginator tidak memiliki total yang valid.");
   }
   return total;
+}
+
+export async function fetchAssessmentSummary(request) {
+  const response = await request();
+  const data = response.data?.data;
+  const total = Number(data?.total);
+  if (!Number.isSafeInteger(total) || total < 0 || typeof data?.by_status !== "object" || typeof data?.by_type !== "object") {
+    throw new Error("Respons ringkasan asesmen tidak sesuai kontrak.");
+  }
+  const byStatus = (key) => Number(data.by_status[key] ?? 0);
+  return { total, byStatus, byType: (key) => Number(data.by_type[key] ?? 0) };
 }
 
 export default function useApiList(request, params = {}, mapItem = identity) {

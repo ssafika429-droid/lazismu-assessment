@@ -77,6 +77,29 @@ class Assessment extends Model
         return $this->hasMany(AssessmentFile::class, 'assessment_id');
     }
 
+    /**
+     * Hasil akhir keputusan Manager. Asesmen yang diputuskan sebelum kolom final_result diisi
+     * dibaca dari review Manager yang sudah tersimpan (tanpa mengubah data).
+     */
+    public function resolvedFinalResult(): ?string
+    {
+        if ($this->final_result !== null && $this->final_result !== '') {
+            return $this->final_result;
+        }
+
+        if (! $this->relationLoaded('reviews')) {
+            return null;
+        }
+
+        $managerActions = $this->reviews->where('reviewer_role', 'manager')->pluck('action');
+
+        return match (true) {
+            in_array($this->status, ['DISETUJUI', 'SELESAI'], true) && $managerActions->contains('APPROVE') => 'Disetujui',
+            $this->status === 'DITOLAK' && $managerActions->contains('REJECT') => 'Ditolak',
+            default => null,
+        };
+    }
+
     public function promotionDetail(): HasOne
     {
         return $this->hasOne(PromotionDetail::class, 'assessment_id');
@@ -100,5 +123,28 @@ class Assessment extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(Notification::class, 'assessment_id');
+    }
+
+    /**
+     * Alasan asesmen tidak boleh dihapus, atau null bila statusnya memungkinkan (DRAFT yang belum pernah
+     * dikirim dan belum direview). Memakai relasi reviews yang sudah dimuat bila ada (tanpa query tambahan).
+     */
+    public function deleteBlockReason(): ?string
+    {
+        if ($this->status === 'PERLU_REVISI') {
+            return 'Asesmen berstatus Perlu Revisi sudah pernah dikirim dan direview, sehingga tidak dapat dihapus. Perbaiki lalu ajukan ulang.';
+        }
+
+        if ($this->status !== 'DRAFT') {
+            return 'Asesmen yang sudah dikirim, sedang direview, atau sudah diputuskan tidak dapat dihapus karena menjadi bagian dari riwayat.';
+        }
+
+        $hasReviews = $this->relationLoaded('reviews') ? $this->reviews->isNotEmpty() : $this->reviews()->exists();
+
+        if ($this->submitted_at !== null || $hasReviews) {
+            return 'Asesmen ini sudah pernah dikirim sebelumnya sehingga riwayatnya harus dipertahankan dan tidak dapat dihapus.';
+        }
+
+        return null;
     }
 }

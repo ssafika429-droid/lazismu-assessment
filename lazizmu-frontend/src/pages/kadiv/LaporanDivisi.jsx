@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import useApiList from "../../services/useApiList";
+import useApiList, { toNumber } from "../../services/useApiList";
 import { getApiErrorMessage, reportService } from "../../services/api";
 import PaginationControls from "../../components/PaginationControls";
 import { downloadReportWorkbook } from "../../services/reportExport";
@@ -9,6 +9,7 @@ import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import { useAuth } from "../../auth/auth";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 const statusLabels = {
   DRAFT: "Draft",
@@ -36,7 +37,6 @@ function reviewLabel(review) {
 }
 
 function normalizeDivisionReport(record) {
-  const score = record.average_score;
   const attendance = record.attendance_percentage;
 
   return {
@@ -44,8 +44,11 @@ function normalizeDivisionReport(record) {
     nama: record.employee?.name || "—",
     uniqueId: record.employee?.employee_code || "—",
     jenis: assessmentTypeLabels[record.assessment_type?.code] || record.assessment_type?.name || "—",
-    skor: score,
-    persenSkor: record.score_percentage == null ? "—" : `${record.score_percentage}%`,
+    skor: record.score_percentage == null ? "—" : `${Number(record.score_percentage).toFixed(2)}%`,
+    skorNumerik: toNumber(record.score_percentage),
+    totalMentah: toNumber(record.total_score),
+    rataRata: toNumber(record.average_score),
+    persenSkor: record.average_score == null ? "—" : `Rata-rata ${Number(record.average_score)}`,
     kehadiran: attendance == null ? "—" : `${attendance}%`,
     reviewKadiv: reviewLabel(record.kadiv_review),
     approvalManager: reviewLabel(record.manager_review),
@@ -88,11 +91,10 @@ export default function LaporanDivisi() {
   const filteredData = dataLaporan;
   const averageScore = useMemo(() => {
     const scores = filteredData
-      .filter((item) => item.skor !== null && item.skor !== undefined && item.skor !== "")
-      .map((item) => Number(item.skor))
-      .filter(Number.isFinite);
+      .map((item) => item.skorNumerik)
+      .filter((value) => value !== null && value !== undefined && Number.isFinite(value));
     return scores.length
-      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)} / 10`
+      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)}%`
       : "—";
   }, [filteredData]);
   const averageAttendance = useMemo(() => {
@@ -117,7 +119,9 @@ export default function LaporanDivisi() {
         "Nama Amil",
         "Unique ID",
         "Jenis Asesmen",
-        "Nilai Skor",
+        "Skor Resmi (%)",
+        "Total Mentah",
+        "Rata-rata Pendukung",
         "Kehadiran",
         "Review Kadiv",
         "Approval Manager",
@@ -129,7 +133,9 @@ export default function LaporanDivisi() {
         item.nama,
         item.uniqueId,
         item.jenis,
-        item.skor,
+        item.skorNumerik,
+        item.totalMentah,
+        item.rataRata,
         item.kehadiran,
         item.reviewKadiv,
         item.approvalManager,
@@ -179,7 +185,7 @@ export default function LaporanDivisi() {
           {/* CONTAINER KONTEN */}
           <div style={{ padding: "20px 24px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "16px" }}>
             {dataLaporanLoading && <p role="status">Memuat laporan...</p>}
-            {dataLaporanError && <p role="alert" style={{ color: "#b91c1c" }}>{dataLaporanError}</p>}
+            {dataLaporanError && <Alert variant="error">{dataLaporanError}</Alert>}
             
             {/* BANNER ATAS & EXPORT BUTTON */}
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
@@ -196,7 +202,7 @@ export default function LaporanDivisi() {
               <button type="button" onClick={handleExportExcel} disabled={isExporting || dataLaporanLoading} style={{ backgroundColor: "#16a34a", color: "white", border: "none", padding: "8px 16px", borderRadius: "8px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                 <span>📥</span> {isExporting ? "Menyiapkan ekspor..." : "Export Laporan ke Excel"}
               </button>
-              {exportError && <p role="alert" style={{ flexBasis: "100%", color: "#b91c1c" }}>{exportError}</p>}
+              {exportError && <Alert variant="error" style={{ flexBasis: "100%" }}>{exportError}</Alert>}
             </div>
 
             {/* KARTU RINGKASAN REKAPITULASI (3 STATS) */}
@@ -280,7 +286,8 @@ export default function LaporanDivisi() {
                       <th style={{ padding: "10px 8px" }}>ID</th>
                       <th style={{ padding: "10px 8px" }}>NAMA AMIL</th>
                       <th style={{ padding: "10px 8px" }}>JENIS</th>
-                      <th style={{ padding: "10px 8px" }}>NILAI SKOR</th>
+                      <th style={{ padding: "10px 8px" }}>SKOR RESMI</th>
+                      <th style={{ padding: "10px 8px" }}>RATA-RATA PENDUKUNG</th>
                       <th style={{ padding: "10px 8px" }}>KEHADIRAN</th>
                       <th style={{ padding: "10px 8px" }}>REVIEW KADIV</th>
                       <th style={{ padding: "10px 8px" }}>APPROVAL MANAGER</th>
@@ -308,9 +315,9 @@ export default function LaporanDivisi() {
                           </span>
                         </td>
                         <td style={{ padding: "10px 8px", fontWeight: "bold", color: "#0f172a" }}>
-                          {item.skor ?? "—"} <br />
-                          <span style={{ fontSize: "9px", color: "#64748b", fontWeight: "normal" }}>{item.persenSkor}</span>
+                          {item.skor ?? "—"}
                         </td>
+                        <td style={{ padding: "10px 8px", color: "#64748b" }}>{item.persenSkor}</td>
                         <td style={{ padding: "10px 8px", color: "#16a34a", fontWeight: "bold" }}>{item.kehadiran}</td>
                         <td style={{ padding: "10px 8px", color: item.reviewKadiv === "DISETUJUI" ? "#334155" : "#c2410c", fontWeight: "500" }}>{item.reviewKadiv}</td>
                         <td style={{ padding: "10px 8px", color: item.approvalManager === "DISETUJUI" ? "#334155" : "#64748b" }}>{item.approvalManager}</td>

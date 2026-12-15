@@ -1,47 +1,63 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import useApiList, { normalizeAssessmentReportRecord } from "../../services/useApiList";
+import { reportService } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
+import DeleteDraftAction from "../../components/DeleteDraftAction";
+import PaginationControls from "../../components/PaginationControls";
+import AutoParticipantsPanel from "../../components/AutoParticipantsPanel";
+import FormulirStatusBanner from "../../components/FormulirStatusBanner";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
+import { getEmployeeStatusLabel } from "../../services/employeeStatus";
+import Alert from "../../components/Alert";
 
-const promotionStatusLabels = {
-  DRAFT: "Draft",
-  DIAJUKAN: "Diajukan",
-  REVIEW_KADIV: "Review Kadiv",
-  REVIEW_MANAGER: "Review Manager",
-  PERLU_REVISI: "Perlu Revisi",
-  DISETUJUI: "Disetujui Manager",
-  DITOLAK: "Ditolak",
-  SELESAI: "Selesai",
-};
+const MANAGER_TYPE_CODE = "PROMOSI_MANAGER";
 
+// Penilaian SDA untuk objek Promosi Manager. Alurnya sama dengan Promosi Kadiv, tetapi
+// seluruh data (daftar asesmen, peserta otomatis, formulir terbit) memakai kode
+// PROMOSI_MANAGER. Selama baris jenis asesmen belum ada di database, daftar tidak diminta
+// (API akan menolak kodenya) dan halaman menampilkan status "belum terdaftar".
 export default function PromosiManager() {
   const navigate = useNavigate();
+  const [formStatus, setFormStatus] = useState("loading");
+  const handleFormStatus = useCallback((status) => setFormStatus(status), []);
+  const typeRegistered = formStatus === "ready" || formStatus === "missing";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("Semua Status");
+  const [page, setPage] = useState(1);
   const [modalStep, setModalStep] = useState(0);
   const [kategoriAsesmen, setKategoriAsesmen] = useState("promotion");
   const [namaPeriode, setNamaPeriode] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadMessage, setUploadMessage] = useState("");
 
-  const promosiList = [];
-  const isLoading = false;
-  const error = "Jenis asesmen Promosi Manager belum didukung backend.";
-
-  const filteredData = promosiList.filter((item) => {
-    const matchSearch =
-      String(item.nama || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      String(item.id || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      String(item.posisi || "").toLowerCase().includes(searchQuery.toLowerCase());
-    const matchStatus =
-      filterStatus === "Semua Status" || item.status === filterStatus;
-
-    return matchSearch && matchStatus;
-  });
+  const listRequest = useCallback(
+    (params) => (params.enabled
+      ? reportService.list({ ...params, enabled: undefined })
+      : Promise.resolve({ data: { data: [], meta: null } })),
+    [],
+  );
+  const { data: promosiList, pagination, isLoading, error, reload } = useApiList(
+    listRequest,
+    {
+      enabled: typeRegistered,
+      assessment_type_code: MANAGER_TYPE_CODE,
+      search: searchQuery.trim() || undefined,
+      status: filterStatus === "Semua Status" ? undefined : filterStatus,
+      page,
+      per_page: 15,
+    },
+    normalizeAssessmentReportRecord,
+  );
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const handleDraftDeleted = (text) => {
+    setDeleteNotice(text);
+    reload();
+  };
 
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files?.[0] ?? null);
@@ -105,22 +121,24 @@ export default function PromosiManager() {
             
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "20px 24px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px", width: "100%", boxSizing: "border-box" }}>
               <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Evaluasi &amp; Promosi Manager Eksekutif</h2>
+                <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: "999px", backgroundColor: "#fc6c0d", color: "white", fontSize: "11px", fontWeight: 800, marginBottom: "6px" }}>Objek: Promosi Manager</span>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Penilaian SDA Promosi Manager</h2>
                 <p style={{ margin: 0, color: "#64748b", fontSize: "11px" }}>Pengajuan pejabat struktural/Kepala Divisi menuju posisi Manager Eksekutif, dengan fokus divisi asal dan rekam jejak kepemimpinan lintas divisi.</p>
               </div>
               
               <div style={{ display: "flex", gap: "8px" }}>
-                <button type="button" disabled title="Jenis asesmen ini belum didukung backend." style={{ backgroundColor: "#94a3b8", color: "white", border: "none", padding: "8px 16px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "not-allowed", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span>+</span> Input belum tersedia
+                <button type="button" disabled={formStatus !== "ready"} title={formStatus === "ready" ? undefined : "Formulir Promosi Manager belum tersedia"} onClick={() => navigate("/penilaian", { state: { assessmentType: MANAGER_TYPE_CODE, from: "/promosi-manager" } })} style={{ backgroundColor: formStatus === "ready" ? "#ff5722" : "#94a3b8", color: "white", border: "none", padding: "8px 16px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: formStatus === "ready" ? "pointer" : "not-allowed", display: "flex", alignItems: "center", gap: "6px" }}>
+                  <span>+</span> Input Promosi Baru
                 </button>
-                <button type="button" onClick={() => { setUploadMessage(""); setModalStep(1); }} style={{ backgroundColor: "#16a34a", color: "white", border: "none", padding: "7px 14px", borderRadius: "6px", fontSize: "11px", fontWeight: "bold", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
+                <button type="button" onClick={() => setModalStep(1)} style={{ backgroundColor: "#16a34a", color: "white", border: "none", padding: "7px 14px", borderRadius: "6px", fontSize: "11px", fontWeight: "bold", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                   📊 Upload Excel
                 </button>
               </div>
             </div>
-            <div role="status" style={{ backgroundColor: "#fff7ed", border: "1px solid #fed7aa", color: "#9a3412", borderRadius: "8px", padding: "10px 14px", marginBottom: "20px", fontSize: "11px" }}>
-              Backend saat ini hanya mendukung jenis asesmen REKRUTMEN, STUDI_KONTRAK, dan PROMOSI_KADIV. Alur Promosi Manager belum tersedia; file Excel tidak dikirim.
-            </div>
+
+            <FormulirStatusBanner assessmentTypeCode={MANAGER_TYPE_CODE} onStatus={handleFormStatus} />
+
+            <AutoParticipantsPanel assessmentTypeCode={MANAGER_TYPE_CODE} />
 
             {/* FILTER SEARCH & STATUS (Diposisikan agar card filter memiliki ruang ke bawah yang lapang dan zIndex maksimal) */}
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "16px 20px", border: "1px solid #e2e8f0", marginBottom: "20px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", width: "100%", boxSizing: "border-box", position: "relative", zIndex: 1 }}>
@@ -139,69 +157,99 @@ export default function PromosiManager() {
                   type="text" 
                   placeholder="Cari berdasarkan nama, ID, atau posisi..." 
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
                   style={{ color:"#000000", backgroundColor:"#ffffff", width: "100%", padding: "7px 10px 7px 30px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px", boxSizing: "border-box" }}
                 />
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: "6px", position: "relative" }}>
                 <label style={{ fontSize: "11px", color: "#64748b", fontWeight: "bold" }}>Filter Status:</label>
-                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", cursor: "pointer" }}>
+                <select value={filterStatus} onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setPage(1);
+                }} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", cursor: "pointer" }}>
                   <option value="Semua Status">Semua Status</option>
-                  {Object.entries(promotionStatusLabels).map(([status, label]) => (
-                    <option key={status} value={status}>{label}</option>
-                  ))}
+                  <option value="REVIEW_KADIV">Review Kadiv</option>
+                  <option value="REVIEW_MANAGER">Review Manager</option>
+                  <option value="DISETUJUI">Disetujui</option>
                 </select>
               </div>
             </div>
 
+            {deleteNotice && <Alert variant="success" onClose={() => {}}>{deleteNotice}</Alert>}
             <div style={{ backgroundColor: "white", borderRadius: "10px", border: "1px solid #e2e8f0", overflow: "visible", width: "100%", boxSizing: "border-box", position: "relative", zIndex: 1 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "11px" }}>
                 <thead>
                   <tr style={{ backgroundColor: "#f8fafc", color: "#64748b", borderBottom: "1px solid #e2e8f0", textTransform: "uppercase", fontSize: "9px", fontWeight: "bold" }}>
                     <th style={{ padding: "10px 16px" }}>ID PROMOSI</th>
                     <th style={{ padding: "10px 16px" }}>NAMA KANDIDAT</th>
-                    <th style={{ padding: "10px 16px" }}>DIVISI ASAL</th>
-                    <th style={{ padding: "10px 16px" }}>MASA JABAT KADIV</th>
-                    <th style={{ padding: "10px 16px" }}>SKOR KEPEMIMPINAN</th>
-                    <th style={{ padding: "10px 16px" }}>STATUS PENGAJUAN</th>
+                    <th style={{ padding: "10px 16px" }}>DIVISI TUJUAN</th>
+                    <th style={{ padding: "10px 16px" }}>MASA KERJA / STATUS</th>
+                    <th style={{ padding: "10px 16px" }}>SKOR ASESMEN</th>
+                    <th style={{ padding: "10px 16px" }}>STATUS</th>
                     <th style={{ padding: "10px 16px", textAlign: "right" }}>AKSI</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {isLoading && <tr><td colSpan="7" style={{ padding: "24px 16px", textAlign: "center" }}>Memuat data...</td></tr>}
-                  {!isLoading && error && <tr><td colSpan="7" role="alert" style={{ padding: "24px 16px", textAlign: "center", color: "#b91c1c" }}>{error}</td></tr>}
-                  {!isLoading && !error && filteredData.length === 0 && (
-                    <tr>
-                      <td colSpan="7" style={{ padding: "24px 16px", textAlign: "center", color: "#64748b" }}>
-                        "Belum ada data promosi Manager."
-                      </td>
-                    </tr>
-                  )}
-                  {!isLoading && !error && filteredData.map((item) => (
+                  {isLoading && <tr><td colSpan="7">Memuat data...</td></tr>}
+                  {!isLoading && error && <tr><td colSpan="7"><Alert variant="error">{error}</Alert></td></tr>}
+                  {!isLoading && !error && promosiList.length === 0 && <tr><td colSpan="7">Belum ada data promosi Manager.</td></tr>}
+                  {promosiList.map((item) => (
                     <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "12px 16px", fontWeight: "bold", color: "#c2410c" }}>
-                        {item.assessment_code || item.id}
+                      <td style={{ padding: "12px 16px", fontWeight: "bold", color: "#c2410c", whiteSpace: "nowrap" }}>{item.assessmentCode || item.id}</td>
+                      <td style={{ padding: "12px 16px" }}>
+                        <strong style={{ color: "#0f172a", display: "block", fontSize: "12px" }}>{item.nama}</strong>
+                        <span style={{ color: "#64748b", fontSize: "10px" }}>{item.uniqueId || item.posisiLama}</span>
                       </td>
-                      <td style={{ padding: "12px 16px" }}>{item.nama || "—"}</td>
-                      <td style={{ padding: "12px 16px" }}>{item.divisi || "—"}</td>
-                      <td style={{ padding: "12px 16px" }}>{item.posisi || "—"}</td>
-                      <td style={{ padding: "12px 16px", fontWeight: "bold" }}>{item.skor || "—"}</td>
-                      <td style={{ padding: "12px 16px" }}>{item.status}</td>
-                      <td style={{ padding: "12px 16px", textAlign: "right" }}>
-                        <button
-                          type="button"
-                          onClick={() => navigate("/detail-asesmen", { state: { amil: item } })}
-                          style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", fontWeight: "bold", cursor: "pointer", color: "#334155" }}
-                        >
-                          Detail
-                        </button>
+                      <td style={{ padding: "12px 16px" }}>
+                        <strong style={{ color: "#2563eb", display: "block", fontSize: "11px" }}>
+                          {item.promotion_detail?.proposed_division?.name || "—"}
+                        </strong>
+                        <span style={{ color: "#64748b", fontSize: "10px" }}>
+                          Jabatan tujuan: {item.promotion_detail?.proposed_position || item.posisiBaru || "Belum diisi"}
+                        </span>
+                      </td>
+                      <td style={{ padding: "12px 16px" }}>
+                        <strong style={{ color: "#0f172a", display: "block", fontSize: "11px" }}>
+                          {getEmployeeStatusLabel(item.employee?.status)}
+                        </strong>
+                        <span style={{ color: "#64748b", fontSize: "10px" }}>Masa kerja belum tersedia dari API</span>
+                      </td>
+                      <td style={{ padding: "12px 16px", fontWeight: "bold", color: "#0f172a" }}>{item.skor}</td>
+                      <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
+                        <span style={{
+                          padding: "3px 8px", borderRadius: "10px", fontSize: "10px", fontWeight: "bold", display: "inline-block",
+                          backgroundColor: ["DISETUJUI", "SELESAI"].includes(item.status) ? "#dcfce7" : "#fff3cd",
+                          color: ["DISETUJUI", "SELESAI"].includes(item.status) ? "#15803d" : "#856404"
+                        }}>
+                          ● {item.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: "12px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
+                          <button onClick={() => navigate("/detail-asesmen", { state: { amil: item, menu: "promosiManager", from: "/promosi-manager" } })} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#334155" }}>
+                            Detail
+                          </button>
+                          <button onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: MANAGER_TYPE_CODE, from: "/promosi-manager" } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
+                            Edit
+                          </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              pagination={pagination}
+              isLoading={isLoading}
+              onPageChange={setPage}
+              itemLabel="asesmen promosi"
+            />
 
           </div>
         </main>
@@ -226,13 +274,13 @@ export default function PromosiManager() {
                     ↓ Template
                   </button>
                 </div>
-                {uploadMessage && <p role="status" style={{ margin: 0, color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning" style={{ margin: 0 }}>{uploadMessage}</Alert>}
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                   <div>
                     <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px" }}>JABATAN TUJUAN</label>
                     <select value={kategoriAsesmen} onChange={(e) => setKategoriAsesmen(e.target.value)} style={{ width: "100%", padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", fontSize: "11px", color: "#334155" }}>
-                      <option value="promotion">Manager Eksekutif</option>
+                      <option value="promotion">Kepala Divisi</option>
                     </select>
                   </div>
                   <div>
@@ -241,7 +289,7 @@ export default function PromosiManager() {
                   </div>
                 </div>
                 <p style={{ margin: 0, color: "#64748b", fontSize: "10px" }}>
-                  Fokus berkas: Divisi Asal, Masa Jabatan Kadiv, dan rekam jejak kepemimpinan lintas divisi. Informasi ini belum dikirim atau disimpan karena endpoint impor Manager belum tersedia.
+                  Fokus pengajuan: divisi tujuan. Informasi divisi tujuan belum diproses karena endpoint template/impor belum tersedia.
                 </p>
 
                 <label htmlFor="dashboard-excel-input" style={{ border: "2px dashed #ff5722", borderRadius: "8px", padding: "24px 16px", textAlign: "center", backgroundColor: "#fffcfb", cursor: "pointer", display: "block", marginTop: "10px" }}>
@@ -280,7 +328,7 @@ export default function PromosiManager() {
               </div>
 
               <div style={{ padding: "20px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "16px", fontSize: "11px" }}>
-                {uploadMessage && <p role="status" style={{ color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning">{uploadMessage}</Alert>}
                 
                 <div style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", padding: "10px 14px", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -322,4 +370,4 @@ export default function PromosiManager() {
       </div>
     </>
   );
-}
+}

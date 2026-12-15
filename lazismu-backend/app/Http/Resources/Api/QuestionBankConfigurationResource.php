@@ -26,6 +26,10 @@ class QuestionBankConfigurationResource extends JsonResource
             'version_number' => $this->version_number,
             'status' => $this->status,
             'published_at' => $this->published_at,
+            'items_count' => $this->whenCounted('items'),
+            'score_items_count' => $this->whenCounted('score_items'),
+            'text_items_count' => $this->whenCounted('text_items'),
+            'indicators_count' => $this->whenCounted('indicators'),
             'items' => $this->whenLoaded(
                 'items',
                 fn () => QuestionBankConfigurationItemResource::collection($this->items),

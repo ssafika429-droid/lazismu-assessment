@@ -1,3 +1,4 @@
+import AssessmentAnswersView from "../../components/AssessmentAnswersView";
 import { useEffect, useState } from "react";
 import useApiList, { normalizeAssessmentRecord } from "../../services/useApiList";
 import {
@@ -10,6 +11,7 @@ import SidebarManager from "./SidebarManager";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
 
 const normalizeManagerAssessment = (record) => {
   const assessment = normalizeAssessmentRecord(record);
@@ -20,9 +22,9 @@ const normalizeManagerAssessment = (record) => {
     jenis: typeof record.assessment_type === "object"
       ? record.assessment_type?.name || record.assessment_type?.code || ""
       : assessment.jenis,
-    reviewerKadiv: kadivReview.action || "",
+    reviewerKadiv: ({ APPROVE: "Disetujui", REVISION: "Perlu Revisi", REJECT: "Ditolak" })[kadivReview.action] || kadivReview.action || "",
     catatanKadiv: kadivReview.comments || kadivReview.notes || "",
-    skorSda: record.average_score ?? record.total_score ?? null,
+    skorSda: assessment.skor || null,
   };
 };
 
@@ -32,13 +34,13 @@ export default function DashboardManager() {
   const [selectedAmil, setSelectedAmil] = useState(null);
   const [keputusan, setKeputusan] = useState("Disetujui");
   const [catatanManager, setCatatanManager] = useState("");
-  const [autoUpdateStatus, setAutoUpdateStatus] = useState(true);
   const [actionError, setActionError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [dashboardSummary, setDashboardSummary] = useState(null);
-  const [summaryLoading, setSummaryLoading] = useState(true);
-  const [summaryError, setSummaryError] = useState("");
   const [summaryVersion, setSummaryVersion] = useState(0);
+  const [summaryRequest, setSummaryRequest] = useState({ version: null, error: "" });
+  const summaryLoading = summaryRequest.version !== summaryVersion;
+  const summaryError = summaryRequest.version === summaryVersion ? summaryRequest.error : "";
   const [queuePage, setQueuePage] = useState(1);
 
   useEffect(() => {
@@ -50,11 +52,19 @@ export default function DashboardManager() {
       })
       .catch((error) => {
         if (active) {
-          setSummaryError(getApiErrorMessage(error, "Gagal memuat ringkasan dashboard."));
+          setSummaryRequest({
+            version: summaryVersion,
+            error: getApiErrorMessage(error, "Gagal memuat ringkasan dashboard."),
+          });
         }
       })
       .finally(() => {
-        if (active) setSummaryLoading(false);
+        if (active) {
+          setSummaryRequest((current) => ({
+            version: summaryVersion,
+            error: current.version === summaryVersion ? current.error : "",
+          }));
+        }
       });
 
     return () => {
@@ -133,6 +143,21 @@ export default function DashboardManager() {
             margin-left: 230px;
             width: calc(100vw - 230px);
             box-sizing: border-box;
+          }
+          .manager-decision-option:focus-within {
+            outline: 3px solid #2563eb;
+            outline-offset: 2px;
+          }
+          .manager-decision-radio {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
           }
           @media (max-width: 1024px) {
             .main-content-manager {
@@ -255,9 +280,9 @@ export default function DashboardManager() {
 
           <div className="manager-dashboard-content" style={{ padding: "20px 24px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "16px" }}>
             {dataPendingApprovalLoading && <p className="manager-dashboard-state" role="status">Memuat antrean persetujuan...</p>}
-            {dataPendingApprovalError && <p className="manager-dashboard-state" role="alert" style={{ color: "#b91c1c" }}>{dataPendingApprovalError}</p>}
+            {dataPendingApprovalError && <Alert variant="error">{dataPendingApprovalError}</Alert>}
             {summaryLoading && <p className="manager-dashboard-state" role="status">Memuat statistik dashboard...</p>}
-            {summaryError && <p className="manager-dashboard-state" role="alert" style={{ color: "#b91c1c" }}>{summaryError}</p>}
+            {summaryError && <Alert variant="error">{summaryError}</Alert>}
             
             <div className="manager-dashboard-hero" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0" }}>
               <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Dashboard Manager Eksekutif</h2>
@@ -322,7 +347,7 @@ export default function DashboardManager() {
                       <th style={{ padding: "10px 8px" }}>Jenis Asesmen</th>
                       <th style={{ padding: "10px 8px" }}>Keputusan Kadiv</th>
                       <th style={{ padding: "10px 8px" }}>Catatan Kadiv</th>
-                      <th style={{ padding: "10px 8px" }}>Skor SDA</th>
+                      <th style={{ padding: "10px 8px" }}>Skor Resmi</th>
                       <th style={{ padding: "10px 8px", textAlign: "right" }}>Aksi</th>
                     </tr>
                   </thead>
@@ -343,7 +368,7 @@ export default function DashboardManager() {
                         <td style={{ padding: "12px 8px", color: "#475569", fontStyle: "italic", maxWidth: "260px" }}>
                           {item.catatanKadiv ? `"${item.catatanKadiv}"` : "—"}
                         </td>
-                        <td style={{ padding: "12px 8px", fontWeight: "bold", color: "#0f172a" }}>{item.skorSda ?? item.average_score ?? item.total_score ?? "—"}</td>
+                        <td style={{ padding: "12px 8px", fontWeight: "bold", color: "#0f172a" }}>{item.skorSda ?? "—"}</td>
                         <td style={{ padding: "12px 8px", textAlign: "right" }}>
                           <button 
                             onClick={() => handleOpenModal(item)} 
@@ -389,7 +414,7 @@ export default function DashboardManager() {
               <div className="manager-modal-body" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px", fontSize: "11px", overflowY: "auto", flex: 1 }}>
                 
                 <div style={{ backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", padding: "12px", borderRadius: "8px", color: "#1e40af", lineHeight: "1.5" }}>
-                  <strong>Otoritas Eksekutif:</strong> Keputusan Manager bersifat final dalam penetapan status amil Lazismu. Nilai indikator bersifat <i>read-only</i>.
+                  <strong>Otoritas Eksekutif:</strong> Keputusan Manager adalah keputusan asesmen dan tidak mengubah jabatan atau status karyawan. Nilai indikator bersifat <i>read-only</i>.
                 </div>
 
                 <div className="manager-modal-summary" style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", padding: "14px 18px", borderRadius: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -406,32 +431,34 @@ export default function DashboardManager() {
                   </div>
                 </div>
 
+                <AssessmentAnswersView key={selectedAmil.id} assessmentId={selectedAmil.id} />
+
                 <form onSubmit={handleSubmitApproval} id="manager-approval-form" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                  {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "8px", textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.5px" }}>KEPUTUSAN AKHIR MANAGER *</label>
+                  {actionError && <Alert variant="error">{actionError}</Alert>}
+                  <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                    <legend style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "8px", textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.5px" }}>KEPUTUSAN AKHIR MANAGER *</legend>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px" }}>
                       
-                      <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Disetujui" ? "2px solid #16a34a" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Disetujui" ? "#f0fdf4" : "white", textAlign: "center", transition: "all 0.2s" }}>
-                        <input type="radio" name="keputusan" value="Disetujui" checked={keputusan === "Disetujui"} onChange={(e) => setKeputusan(e.target.value)} style={{ display: "none" }} />
+                      <label className="manager-decision-option" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Disetujui" ? "2px solid #16a34a" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Disetujui" ? "#f0fdf4" : "white", textAlign: "center", transition: "all 0.2s" }}>
+                        <input className="manager-decision-radio" type="radio" name="keputusan" value="Disetujui" checked={keputusan === "Disetujui"} onChange={(e) => setKeputusan(e.target.value)} />
                         <div style={{ width: "22px", height: "22px", borderRadius: "50%", border: "2px solid #16a34a", display: "flex", alignItems: "center", justifyContent: "center", color: "#16a34a", fontSize: "12px", backgroundColor: keputusan === "Disetujui" ? "#dcfce7" : "white" }}>✓</div>
                         <span style={{ fontWeight: "bold", color: "#15803d", fontSize: "11px" }}>Approve / Setujui</span>
                       </label>
 
-                      <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Perlu Revisi" ? "2px solid #ea580c" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Perlu Revisi" ? "#fff7ed" : "white", textAlign: "center", transition: "all 0.2s" }}>
-                        <input type="radio" name="keputusan" value="Perlu Revisi" checked={keputusan === "Perlu Revisi"} onChange={(e) => setKeputusan(e.target.value)} style={{ display: "none" }} />
+                      <label className="manager-decision-option" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Perlu Revisi" ? "2px solid #ea580c" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Perlu Revisi" ? "#fff7ed" : "white", textAlign: "center", transition: "all 0.2s" }}>
+                        <input className="manager-decision-radio" type="radio" name="keputusan" value="Perlu Revisi" checked={keputusan === "Perlu Revisi"} onChange={(e) => setKeputusan(e.target.value)} />
                         <div style={{ width: "22px", height: "22px", borderRadius: "50%", border: "2px solid #ea580c", display: "flex", alignItems: "center", justifyContent: "center", color: "#ea580c", fontSize: "12px", backgroundColor: keputusan === "Perlu Revisi" ? "#ffedd5" : "white" }}>⚠️</div>
                         <span style={{ fontWeight: "bold", color: "#c2410c", fontSize: "11px" }}>Perlu Revisi</span>
                       </label>
 
-                      <label style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Tolak" ? "2px solid #dc2626" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Tolak" ? "#fef2f2" : "white", textAlign: "center", transition: "all 0.2s" }}>
-                        <input type="radio" name="keputusan" value="Tolak" checked={keputusan === "Tolak"} onChange={(e) => setKeputusan(e.target.value)} style={{ display: "none" }} />
+                      <label className="manager-decision-option" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", cursor: "pointer", border: keputusan === "Tolak" ? "2px solid #dc2626" : "1px solid #cbd5e1", padding: "14px 10px", borderRadius: "12px", backgroundColor: keputusan === "Tolak" ? "#fef2f2" : "white", textAlign: "center", transition: "all 0.2s" }}>
+                        <input className="manager-decision-radio" type="radio" name="keputusan" value="Tolak" checked={keputusan === "Tolak"} onChange={(e) => setKeputusan(e.target.value)} />
                         <div style={{ width: "22px", height: "22px", borderRadius: "50%", border: "2px solid #dc2626", display: "flex", alignItems: "center", justifyContent: "center", color: "#dc2626", fontSize: "12px", backgroundColor: keputusan === "Tolak" ? "#fee2e2" : "white" }}>✕</div>
                         <span style={{ fontWeight: "bold", color: "#dc2626", fontSize: "11px" }}>Tolak</span>
                       </label>
 
                     </div>
-                  </div>
+                  </fieldset>
 
                   <div>
                     <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "6px", textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.5px" }}>CATATAN KEPUTUSAN EKSEKUTIF *</label>
@@ -445,20 +472,9 @@ export default function DashboardManager() {
                     />
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", backgroundColor: "#f8fafc", padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                    <input 
-                      type="checkbox" 
-                      id="autoUpdate" 
-                      checked={autoUpdateStatus} 
-                      onChange={(e) => setAutoUpdateStatus(e.target.checked)} 
-                      disabled
-                      title="Field ini tidak didukung oleh API workflow saat ini"
-                      style={{ width: "15px", height: "15px", accentColor: "#4f46e5", cursor: "pointer" }} 
-                    />
-                    <label htmlFor="autoUpdate" style={{ cursor: "pointer", color: "#0f172a", fontWeight: "500", fontSize: "11px" }}>
-                      Perbarui status profil amil otomatis menjadi <strong style={{ color: "#4f46e5" }}>"Karyawan Kontrak"</strong> (belum didukung API)
-                    </label>
-                  </div>
+                  <p style={{ margin: 0, color: "#64748b", fontSize: "10px" }}>
+                    Keputusan ini hanya mencatat hasil asesmen. Jabatan dan status karyawan tidak berubah otomatis.
+                  </p>
                 </form>
               </div>
 

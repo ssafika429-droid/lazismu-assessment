@@ -1,0 +1,42 @@
+/* Pemberitahuan standar (komponen Alert). Kontras >= 4.5:1, ukuran teks 14px, tidak melayang menutupi isi. */
+.app-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid;
+  border-left-width: 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  scroll-margin-top: 90px;
+  word-break: break-word;
+}
+.app-alert:focus { outline: 3px solid rgba(15, 23, 42, 0.35); outline-offset: 2px; }
+.app-alert__icon { flex: 0 0 22px; width: 22px; height: 22px; margin-top: 1px; }
+.app-alert__body { flex: 1 1 auto; min-width: 0; }
+.app-alert__title { display: block; font-size: 15px; margin-bottom: 2px; }
+.app-alert__text { margin: 0; }
+.app-alert__items { margin: 6px 0 0; padding-left: 22px; }
+.app-alert__items li { margin: 2px 0; }
+.app-alert__link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+.app-alert__close { flex: 0 0 auto; width: 32px; height: 32px; margin: -4px -6px 0 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.app-alert__close:hover { background: rgba(0, 0, 0, 0.08); }
+
+.app-alert--error   { background: #fef2f2; border-color: #dc2626; color: #7f1d1d; }
+.app-alert--warning { background: #fffbeb; border-color: #f59e0b; color: #78350f; }
+.app-alert--success { background: #f0fdf4; border-color: #16a34a; color: #14532d; }
+.app-alert--info    { background: #eff6ff; border-color: #2563eb; color: #1e3a8a; }
+
+td > .app-alert { margin: 0; }
+
+@media (max-width: 640px) {
+  .app-alert { padding: 10px 12px; gap: 10px; font-size: 14px; }
+  .app-alert__close { width: 40px; height: 40px; }
+}
+
+/* Penanda bagian/field yang perlu diperbaiki (dipasang bersama aria-invalid, bukan hanya warna). */
+.is-invalid { outline: 2px solid #b91c1c; outline-offset: 2px; border-radius: 8px; background: #fef2f2; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: #b91c1c !important; box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.25); }

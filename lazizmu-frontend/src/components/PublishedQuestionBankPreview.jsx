@@ -23,16 +23,16 @@ export default function PublishedQuestionBankPreview({
       )}
       {status === "unsupported" && (
         <p role="alert">
-          Jenis asesmen ini belum didukung oleh konfigurasi backend yang tersedia.
+          Jenis asesmen {assessmentTypeName} belum terdaftar di database, sehingga formulirnya belum tersedia.
           Tidak ada pengalihan ke penilaian legacy.
         </p>
       )}
       {status === "missing" && (
         <div className="qb-assessment-preview__missing">
-          <p>Belum ada konfigurasi PUBLISHED untuk jenis asesmen ini.</p>
-          <span>SDA perlu menyiapkan dan memublikasikan konfigurasi sebelum asesmen baru dapat dibuat.</span>
+          <p>Formulir {assessmentTypeName} belum tersedia: belum ada versi yang diterbitkan.</p>
+          <span>SDA perlu menyusun dan menerbitkan formulir objek ini sebelum asesmen baru dapat dibuat.</span>
           <button type="button" onClick={onManage}>
-            Buka pengelolaan Question Bank <FiArrowUpRight aria-hidden="true" />
+            Buka Kelola Asesmen {assessmentTypeName} <FiArrowUpRight aria-hidden="true" />
           </button>
         </div>
       )}
@@ -43,7 +43,7 @@ export default function PublishedQuestionBankPreview({
             Coba periksa lagi
           </button>
           <button type="button" onClick={onManage}>
-            Buka pengelolaan Question Bank <FiArrowUpRight aria-hidden="true" />
+            Buka Kelola Asesmen {assessmentTypeName} <FiArrowUpRight aria-hidden="true" />
           </button>
         </div>
       )}

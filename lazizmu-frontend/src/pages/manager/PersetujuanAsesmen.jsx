@@ -10,6 +10,7 @@ import {
   reportService,
 } from "../../services/api";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
 
 function mapManagerQueue(record) {
   const employee = record.employee || {};
@@ -23,7 +24,7 @@ function mapManagerQueue(record) {
     jabatan: record.promotion_detail?.proposed_position || employee.position || "",
     jenisAsesmen: record.assessment_type?.name || record.assessment_type || "",
     direkomendasikanOleh: kadivReview.action || "",
-    skor: record.average_score ?? record.total_score ?? record.score ?? "",
+    skor: record.score_percentage == null ? "" : `${Number(record.score_percentage).toFixed(2)}%`,
     status,
     catatanSda: record.sda_note || "Catatan SDA tidak disediakan oleh API.",
     catatanKadiv: kadivReview.comments || kadivReview.notes || "",
@@ -150,8 +151,8 @@ export default function PersetujuanAsesmen() {
             <h2 style={{ margin: 0, fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Panel Decision Executive Manager</h2>
             <p style={{ margin: "4px 0 0 0", color: "#64748b", fontSize: "12px" }}>Berikan keputusan akhir pengangkatan/promosi amil berdasarkan rekomendasi Kadiv & SDA.</p>
           </div>
-          {loadError && <p role="alert" style={{ color: "#b91c1c" }}>{loadError}</p>}
-          {decisionError && <p role="alert" style={{ color: "#92400e" }}>{decisionError}</p>}
+          {loadError && <Alert variant="error">{loadError}</Alert>}
+          {decisionError && <Alert variant="error">{decisionError}</Alert>}
 
           {/* TABEL ANTREAN APPROVAL */}
           <div style={{ backgroundColor: "white", borderRadius: "12px", border: "1px solid #e2e8f0", padding: "20px" }}>

@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function Notifikasi() {
   const navigate = useNavigate();
@@ -229,8 +230,8 @@ export default function Notifikasi() {
             {/* DAFTAR NOTIFIKASI */}
             <div className="notification-list" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               {isLoading && <p className="notification-state" role="status">Memuat notifikasi...</p>}
-              {error && <p className="notification-state" role="alert">{error}</p>}
-              {actionError && <p className="notification-state" role="alert">{actionError}</p>}
+              {error && <Alert variant="error">{error}</Alert>}
+              {actionError && <Alert variant="error">{actionError}</Alert>}
               {filteredNotifikasi.map((item) => (
                 <div 
                   className="notification-card"

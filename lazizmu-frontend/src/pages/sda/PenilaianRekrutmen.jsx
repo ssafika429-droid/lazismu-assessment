@@ -5,6 +5,7 @@ import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
 import { assessmentService } from "../../services/api";
 import useApiList, { normalizeAssessmentRecord } from "../../services/useApiList";
+import Alert from "../../components/Alert";
 
 export default function PenilaianRekrutmen() {
   const navigate = useNavigate();
@@ -146,8 +147,8 @@ export default function PenilaianRekrutmen() {
               </div>
             </div>
 
-            {errorMessage && <p role="alert" style={{ color: "#b91c1c" }}>{errorMessage}</p>}
-            {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
+            {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
+            {actionError && <Alert variant="error">{actionError}</Alert>}
             {isLoading && <p role="status">Memuat penilaian...</p>}
             <div style={{ backgroundColor: "white", borderRadius: "12px", border: "1px solid #e2e8f0", overflow: "hidden", width: "100%", boxSizing: "border-box" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "11px" }}>

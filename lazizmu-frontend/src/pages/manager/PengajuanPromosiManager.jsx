@@ -6,6 +6,7 @@ import SidebarManager from "./SidebarManager";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import PaginationControls from "../../components/PaginationControls";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function PengajuanPromosiManager() {
   const navigate = useNavigate();
@@ -92,6 +93,7 @@ export default function PengajuanPromosiManager() {
                       <th style={{ padding: "10px 8px" }}>Kandidat Amil</th>
                       <th style={{ padding: "10px 8px" }}>Unique ID</th>
                       <th style={{ padding: "10px 8px" }}>Posisi Saat Ini</th>
+                      <th style={{ padding: "10px 8px" }}>Jabatan Tujuan</th>
                       <th style={{ padding: "10px 8px" }}>Divisi</th>
                       <th style={{ padding: "10px 8px" }}>Tgl Pengajuan</th>
                       <th style={{ padding: "10px 8px" }}>Review Kadiv</th>
@@ -101,14 +103,15 @@ export default function PengajuanPromosiManager() {
                     </tr>
                   </thead>
                   <tbody>
-                    {dataPengajuanPromosiLoading && <tr><td colSpan="9" style={{ padding: 14 }}>Memuat pengajuan promosi...</td></tr>}
-                    {dataPengajuanPromosiError && <tr><td colSpan="9" role="alert" style={{ padding: 14, color: "#b91c1c" }}>{dataPengajuanPromosiError}</td></tr>}
-                    {!dataPengajuanPromosiLoading && !dataPengajuanPromosiError && dataPengajuanPromosi.length === 0 && <tr><td colSpan="9" style={{ padding: 14, textAlign: "center" }}>Tidak ada pengajuan promosi.</td></tr>}
+                    {dataPengajuanPromosiLoading && <tr><td colSpan="10" style={{ padding: 14 }}>Memuat pengajuan promosi...</td></tr>}
+                    {dataPengajuanPromosiError && <tr><td colSpan="10"><Alert variant="error">{dataPengajuanPromosiError}</Alert></td></tr>}
+                    {!dataPengajuanPromosiLoading && !dataPengajuanPromosiError && dataPengajuanPromosi.length === 0 && <tr><td colSpan="10" style={{ padding: 14, textAlign: "center" }}>Tidak ada pengajuan promosi.</td></tr>}
                     {dataPengajuanPromosi.map((item) => (
                       <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                         <td style={{ padding: "12px 8px" }}><strong style={{ display: "block", color: "#0f172a" }}>{item.nama}</strong></td>
                         <td style={{ padding: "12px 8px", color: "#c2410c", fontWeight: "bold" }}>{item.uniqueId}</td>
                         <td style={{ padding: "12px 8px", color: "#475569" }}>{item.posisiLama}</td>
+                        <td style={{ padding: "12px 8px", color: "#2563eb", fontWeight: "bold" }}>{item.posisiBaru || "Belum diisi"}</td>
                         <td style={{ padding: "12px 8px", color: "#475569" }}>{item.divisi}</td>
                         <td style={{ padding: "12px 8px", color: "#475569" }}>{item.tglSubmit}</td>
                         <td style={{ padding: "12px 8px", fontWeight: "bold", color: "#2563eb" }}>{item.review_status || "—"}</td>

@@ -55,6 +55,49 @@ class QuestionBankConfigurationPublishApiTest extends TestCase
         ]);
     }
 
+    public function test_activating_an_old_form_applies_to_new_assessments_only_and_keeps_old_snapshots(): void
+    {
+        $actor = $this->createActor();
+        $type = $this->createType();
+        $indicatorIds = $this->createIndicators($type, ['25', '25', '25', '25']);
+        $oldId = $this->createConfiguration($type, $actor);
+        $this->addRequiredScoreItems($actor, $oldId, $indicatorIds);
+        app(QuestionBankConfigurationService::class)->publish($actor, $oldId);
+
+        $oldAssessment = (int) $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/assessments', ['employee_id' => $this->createEmployee()->id, 'assessment_type_id' => $type->id])
+            ->assertCreated()->json('data.id');
+
+        $newId = $this->createConfiguration($type, $actor);
+        $this->addRequiredScoreItems($actor, $newId, $indicatorIds);
+        app(QuestionBankConfigurationService::class)->publish($actor, $newId);
+        $snapshotsBefore = DB::table('assessment_question_snapshots')->where('assessment_id', $oldAssessment)
+            ->orderBy('id')->pluck('question_version_id')->all();
+        $this->assertNotEmpty($snapshotsBefore);
+
+        // Draf tidak bisa "diaktifkan" (harus diterbitkan), formulir aktif tidak bisa diaktifkan lagi.
+        $this->actingAs($actor, 'sanctum')->postJson('/api/question-bank/configurations/'.$newId.'/activate')->assertConflict();
+
+        $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/question-bank/configurations/'.$oldId.'/activate')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'PUBLISHED');
+
+        $this->assertDatabaseHas('question_bank_configurations', ['id' => $oldId, 'status' => 'PUBLISHED']);
+        $this->assertDatabaseHas('question_bank_configurations', ['id' => $newId, 'status' => 'SUPERSEDED']);
+        $this->assertSame(1, DB::table('question_bank_configurations')->where('assessment_type_id', $type->id)->where('status', 'PUBLISHED')->count());
+        $this->assertSame($snapshotsBefore, DB::table('assessment_question_snapshots')->where('assessment_id', $oldAssessment)
+            ->orderBy('id')->pluck('question_version_id')->all());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'CONFIGURATION_ACTIVATE', 'record_id' => $oldId]);
+
+        $newAssessment = (int) $this->actingAs($actor, 'sanctum')
+            ->postJson('/api/assessments', ['employee_id' => $this->createEmployee()->id, 'assessment_type_id' => $type->id])
+            ->assertCreated()->json('data.id');
+        $this->assertSame($oldId, (int) DB::table('assessment_question_snapshots as s')
+            ->join('question_bank_configuration_items as i', 'i.id', '=', 's.configuration_item_id')
+            ->where('s.assessment_id', $newAssessment)->value('i.configuration_id'));
+    }
+
     public function test_published_configuration_can_be_retrieved_by_assessment_type(): void
     {
         $actor = $this->createActor();

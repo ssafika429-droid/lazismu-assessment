@@ -1,0 +1,15 @@
+{
+ "tables": "select table_name,engine,table_collation from information_schema.tables where table_schema=database() and table_type='BASE TABLE' order by 1",
+ "columns": "select table_name,column_name,column_type,is_nullable,ifnull(column_default,'NULL'),extra,ifnull(collation_name,'') from information_schema.columns where table_schema=database() order by table_name,ordinal_position",
+ "indexes": "select table_name,index_name,non_unique,group_concat(column_name order by seq_in_index separator ',') from information_schema.statistics where table_schema=database() group by table_name,index_name,non_unique order by 1,2",
+ "fks": "select rc.table_name,rc.constraint_name,group_concat(k.column_name order by k.ordinal_position separator ','),rc.referenced_table_name,group_concat(k.referenced_column_name order by k.ordinal_position separator ','),rc.update_rule,rc.delete_rule from information_schema.referential_constraints rc join information_schema.key_column_usage k on k.constraint_schema=rc.constraint_schema and k.constraint_name=rc.constraint_name and k.table_name=rc.table_name where rc.constraint_schema=database() group by rc.table_name,rc.constraint_name,rc.referenced_table_name,rc.update_rule,rc.delete_rule order by 1,2",
+ "checks": "select tc.table_name,tc.constraint_name,cc.check_clause from information_schema.table_constraints tc join information_schema.check_constraints cc on cc.constraint_schema=tc.constraint_schema and cc.constraint_name=tc.constraint_name where tc.constraint_schema=database() and tc.constraint_type='CHECK' order by 1,2",
+ "migrations": "select migration,batch from migrations order by id",
+ "data_roles": "select r.name,count(u.id),ifnull(sum(u.is_active=1),0) from roles r left join users u on u.role_id=r.id group by r.id,r.name order by r.name",
+ "data_assessment_types": "select code,name,is_active from assessment_types order by id",
+ "data_assessments": "select t.code,a.status,count(*) from assessments a join assessment_types t on t.id=a.assessment_type_id group by t.code,a.status order by 1,2",
+ "data_indicators": "select t.code,count(*),sum(i.is_active=1) from indicators i join assessment_types t on t.id=i.assessment_type_id group by t.code order by 1",
+ "data_question_bank": "select t.code,c.status,count(*),max(c.version_number) from question_bank_configurations c join assessment_types t on t.id=c.assessment_type_id group by t.code,c.status order by 1,2",
+ "data_employees": "select status,count(*) from employees group by status order by 1",
+ "whoami": "select current_user(),database(),version()"
+}

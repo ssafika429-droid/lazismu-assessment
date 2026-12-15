@@ -16,13 +16,17 @@ export default function SidebarManager({ isOpen, onClose }) {
     padding: "6px 10px",
     borderRadius: "6px",
     backgroundColor: "transparent",
+    border: "none",
     color: "#ffffff",
     fontSize: "12px",
     fontWeight: "normal",
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    cursor: "pointer"
+    cursor: "pointer",
+    textAlign: "left",
+    fontFamily: "inherit",
+    width: "100%",
   };
 
   // Style menu saat DIKLIK / AKTIF (Kotak Putih, Teks HITAM)
@@ -117,55 +121,62 @@ export default function SidebarManager({ isOpen, onClose }) {
           </div>
 
           <nav style={{ padding: "0 10px", display: "flex", flexDirection: "column", gap: "3px" }}>
-            <div 
-              onClick={() => { navigate("/manager/dashboard"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/dashboard") ? "page" : undefined}
+              onClick={() => { navigate("/manager/dashboard"); onClose && onClose(); }}
               style={isActive("/manager/dashboard") ? activeMenuStyle : menuStyle}
             >
               <MdDashboard size={15}/> Dashboard Manager
-            </div>
+            </button>
 
-            <div 
-              onClick={() => { navigate("/manager/review-approval"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/review-approval") ? "page" : undefined}
+              onClick={() => { navigate("/manager/review-approval"); onClose && onClose(); }}
               style={isActive("/manager/review-approval") ? activeMenuStyle : menuStyle}
             >
               <MdOutlineRateReview size={15}/> Review &amp; Approval
-            </div> 
+            </button>
 
-            <div 
-              onClick={() => { navigate("/manager/pengajuan-promosi"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/pengajuan-promosi") ? "page" : undefined}
+              onClick={() => { navigate("/manager/pengajuan-promosi"); onClose && onClose(); }}
               style={isActive("/manager/pengajuan-promosi") ? activeMenuStyle : menuStyle}
             >
               <FaUserTie size={15}/> Pengajuan Promosi
-            </div>
+            </button>
 
-            <div 
-              onClick={() => { navigate("/manager/laporan-eksekutif"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/laporan-eksekutif") ? "page" : undefined}
+              onClick={() => { navigate("/manager/laporan-eksekutif"); onClose && onClose(); }}
               style={isActive("/manager/laporan-eksekutif") ? activeMenuStyle : menuStyle}
             >
               <TbReportSearch size={17}/> Laporan Eksekutif
-            </div>
+            </button>
 
-            <div 
-              onClick={() => { navigate("/manager/riwayat-arsip"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/riwayat-arsip") ? "page" : undefined}
+              onClick={() => { navigate("/manager/riwayat-arsip"); onClose && onClose(); }}
               style={isActive("/manager/riwayat-arsip") ? activeMenuStyle : menuStyle}
             >
               <FaHistory size={15}/> Riwayat &amp; Arsip
-            </div>
+            </button>
 
-            <div 
-              onClick={() => { navigate("/manager/notifikasi"); onClose && onClose(); }} 
+            <button type="button"
+              aria-current={isActive("/manager/notifikasi") ? "page" : undefined}
+              onClick={() => { navigate("/manager/notifikasi"); onClose && onClose(); }}
               style={isActive("/manager/notifikasi") ? activeMenuStyle : menuStyle}
             >
               <MdNotificationsActive size={17} aria-hidden="true" />
               <span>Notifikasi</span>
-            </div>
+            </button>
 
-            <div
+            <button type="button"
+              aria-current={isActive("/manager/profil") ? "page" : undefined}
               onClick={() => { navigate("/manager/profil"); onClose && onClose(); }}
               style={isActive("/manager/profil") ? activeMenuStyle : menuStyle}
             >
               <FaUser size={15}/> Profil Akun
-            </div>
+            </button>
           </nav>
         </div>
       </aside>

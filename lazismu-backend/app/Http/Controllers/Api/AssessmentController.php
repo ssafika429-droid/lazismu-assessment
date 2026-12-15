@@ -28,6 +28,10 @@ class AssessmentController extends Controller
                 'employee.division:id,code,name',
                 'assessmentType:id,code,name',
                 'period:id,name,start_date,end_date',
+                'attendance',
+                'promotionDetail.currentDivision:id,name',
+                'promotionDetail.proposedDivision:id,name',
+                'reviews' => fn ($query) => $query->with('reviewer:id,name')->orderBy('id'),
             ])
             ->when(
                 isset($filters['employee_id']),
@@ -131,11 +135,47 @@ class AssessmentController extends Controller
         ], Response::HTTP_CREATED);
     }
 
-    public function destroy(Assessment $assessment): JsonResponse
+    public function destroy(Request $request, Assessment $assessment, AssessmentService $assessmentService): JsonResponse
     {
+        $assessmentService->deleteDraft($request->user(), $assessment->id);
+
         return response()->json([
-            'message' => 'Asesmen tidak dapat dihapus karena riwayat dan data terkait harus dipertahankan.',
-        ], Response::HTTP_CONFLICT);
+            'message' => 'Draft asesmen berhasil dihapus.',
+        ]);
+    }
+
+    /**
+     * Ringkasan jumlah asesmen (total, per status, per jenis) dalam satu permintaan,
+     * dengan cakupan yang sama dengan daftar asesmen (Kadiv hanya divisinya sendiri).
+     * Menggantikan belasan permintaan hitung per_page=1 dari dashboard.
+     */
+    public function summary(Request $request): JsonResponse
+    {
+        $base = $this->visibleAssessments($request->user());
+
+        $byStatus = (clone $base)
+            ->selectRaw('assessments.status as status, COUNT(*) as total')
+            ->groupBy('assessments.status')
+            ->pluck('total', 'status')
+            ->map(fn ($total): int => (int) $total)
+            ->all();
+
+        $byType = (clone $base)
+            ->join('assessment_types', 'assessment_types.id', '=', 'assessments.assessment_type_id')
+            ->selectRaw('assessment_types.code as code, COUNT(*) as total')
+            ->groupBy('assessment_types.code')
+            ->pluck('total', 'code')
+            ->map(fn ($total): int => (int) $total)
+            ->all();
+
+        return response()->json([
+            'message' => 'Ringkasan asesmen berhasil diambil.',
+            'data' => [
+                'total' => array_sum($byStatus),
+                'by_status' => $byStatus,
+                'by_type' => $byType,
+            ],
+        ]);
     }
 
     private function visibleAssessments(User $user): Builder
@@ -167,7 +207,10 @@ class AssessmentController extends Controller
                 ->orderBy('id'),
             'questionSnapshots' => $this->questionSnapshotsQuery(),
             'attendance',
+            'promotionDetail.currentDivision:id,name',
+            'promotionDetail.proposedDivision:id,name',
             'interview',
+            'reviews' => fn ($query) => $query->with('reviewer:id,name')->orderBy('id'),
         ];
 
         if ($user->role()->value('name') !== 'manager') {

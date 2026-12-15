@@ -38,6 +38,18 @@ return [
             'report' => false,
         ],
 
+        // Bagian F: dokumen pendukung asesmen. Private, tidak dilayani langsung oleh web
+        // server maupun route /storage; hanya bisa diunduh melalui endpoint API yang
+        // memeriksa hak akses.
+        'assessment_files' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/assessment-files'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

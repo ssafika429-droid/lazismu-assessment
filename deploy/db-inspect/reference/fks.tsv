@@ -1,0 +1,44 @@
+assessment_answers	fk_aa_snapshot_response	snapshot_id,response_type	assessment_question_snapshots	id,response_type_snapshot	NO ACTION	RESTRICT
+assessment_attendance	assessment_attendance_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+assessment_files	assessment_files_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+assessment_files	assessment_files_ibfk_2	uploaded_by	users	id	NO ACTION	RESTRICT
+assessment_histories	assessment_histories_ibfk_1	assessment_id	assessments	id	NO ACTION	RESTRICT
+assessment_histories	assessment_histories_ibfk_2	performed_by	users	id	NO ACTION	RESTRICT
+assessment_interviews	assessment_interviews_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+assessment_question_snapshots	fk_aqs_assessment	assessment_id	assessments	id	NO ACTION	RESTRICT
+assessment_question_snapshots	fk_aqs_item_config_version	configuration_item_id,configuration_id,question_version_id	question_bank_configuration_items	id,configuration_id,question_version_id	NO ACTION	RESTRICT
+assessment_question_snapshots	fk_aqs_item_indicator	configuration_item_id,indicator_id	question_bank_configuration_items	id,indicator_id	NO ACTION	RESTRICT
+assessment_question_snapshots	fk_aqs_version_response	question_version_id,response_type_snapshot	question_versions	id,response_type	NO ACTION	RESTRICT
+assessment_reviews	assessment_reviews_ibfk_1	assessment_id	assessments	id	NO ACTION	RESTRICT
+assessment_reviews	assessment_reviews_ibfk_2	reviewer_id	users	id	NO ACTION	RESTRICT
+assessment_scores	assessment_scores_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+assessment_scores	assessment_scores_ibfk_2	indicator_id	indicators	id	NO ACTION	RESTRICT
+assessment_scores	assessment_scores_ibfk_3	scored_by	users	id	NO ACTION	RESTRICT
+assessment_tests	assessment_tests_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+assessments	assessments_ibfk_1	employee_id	employees	id	NO ACTION	RESTRICT
+assessments	assessments_ibfk_2	assessment_type_id	assessment_types	id	NO ACTION	RESTRICT
+assessments	assessments_ibfk_3	assessment_period_id	assessment_periods	id	NO ACTION	SET NULL
+assessments	assessments_ibfk_4	created_by	users	id	NO ACTION	RESTRICT
+audit_logs	audit_logs_ibfk_1	user_id	users	id	NO ACTION	SET NULL
+employee_status_histories	employee_status_histories_ibfk_1	employee_id	employees	id	NO ACTION	RESTRICT
+employee_status_histories	employee_status_histories_ibfk_2	changed_by	users	id	NO ACTION	SET NULL
+employee_status_histories	employee_status_histories_ibfk_3	assessment_id	assessments	id	NO ACTION	SET NULL
+employees	fk_employee_creator	created_by	users	id	CASCADE	SET NULL
+employees	fk_employee_division	division_id	divisions	id	CASCADE	RESTRICT
+indicators	indicators_ibfk_1	assessment_type_id	assessment_types	id	NO ACTION	RESTRICT
+indicators	indicators_ibfk_2	created_by	users	id	NO ACTION	SET NULL
+notifications	notifications_ibfk_1	user_id	users	id	NO ACTION	CASCADE
+notifications	notifications_ibfk_2	assessment_id	assessments	id	NO ACTION	SET NULL
+promotion_details	promotion_details_ibfk_1	assessment_id	assessments	id	NO ACTION	CASCADE
+promotion_details	promotion_details_ibfk_2	current_division_id	divisions	id	NO ACTION	SET NULL
+promotion_details	promotion_details_ibfk_3	proposed_division_id	divisions	id	NO ACTION	SET NULL
+question_bank_configuration_items	fk_qbci_configuration	configuration_id	question_bank_configurations	id	NO ACTION	RESTRICT
+question_bank_configuration_items	fk_qbci_indicator	indicator_id	indicators	id	NO ACTION	RESTRICT
+question_bank_configuration_items	fk_qbci_version_question	question_version_id,question_id	question_versions	id,question_id	NO ACTION	RESTRICT
+question_bank_configurations	fk_qbc_created_by	created_by	users	id	NO ACTION	RESTRICT
+question_bank_configurations	fk_qbc_type	assessment_type_id	assessment_types	id	NO ACTION	RESTRICT
+question_versions	fk_qv_created_by	created_by	users	id	NO ACTION	RESTRICT
+question_versions	fk_qv_question	question_id	questions	id	NO ACTION	RESTRICT
+questions	fk_q_created_by	created_by	users	id	NO ACTION	RESTRICT
+users	fk_users_division	division_id	divisions	id	CASCADE	SET NULL
+users	fk_users_role	role_id	roles	id	CASCADE	RESTRICT

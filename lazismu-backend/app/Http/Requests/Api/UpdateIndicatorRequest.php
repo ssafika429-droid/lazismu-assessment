@@ -22,6 +22,8 @@ class UpdateIndicatorRequest extends FormRequest
             'name' => ['required', 'string', 'max:200'],
             'description' => ['present', 'nullable', 'string'],
             'weight' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
+            // Urutan tampil indikator di Kelola Asesmen (opsional).
+            'display_order' => ['sometimes', 'required', 'integer', 'min:1', 'max:65535'],
             'scale_min' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'gte:0'],
             'scale_max' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'gt:0'],
         ];

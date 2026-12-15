@@ -8,6 +8,18 @@ import SidebarManager from "./SidebarManager";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
+
+const statusLabels = {
+  DRAFT: "Draft",
+  DIAJUKAN: "Diajukan",
+  REVIEW_KADIV: "Review Kadiv",
+  REVIEW_MANAGER: "Review Manager",
+  PERLU_REVISI: "Perlu Revisi",
+  DISETUJUI: "Disetujui",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
+};
 
 export default function LaporanEksekutifManager() {
   const navigate = useNavigate();
@@ -32,11 +44,10 @@ export default function LaporanEksekutifManager() {
   const filteredData = dataLaporan;
   const averageScore = useMemo(() => {
     const scores = filteredData
-      .filter((item) => item.nilaiSkor !== null && item.nilaiSkor !== undefined && item.nilaiSkor !== "")
-      .map((item) => Number(item.nilaiSkor))
-      .filter(Number.isFinite);
+      .map((item) => item.skorNumerik)
+      .filter((value) => value !== null && value !== undefined && Number.isFinite(value));
     return scores.length
-      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)} / 10`
+      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)}%`
       : "—";
   }, [filteredData]);
   const averageAttendance = useMemo(() => {
@@ -59,7 +70,9 @@ export default function LaporanEksekutifManager() {
         "Nama Amil",
         "Unique ID",
         "Jenis Asesmen",
-        "Nilai Skor",
+        "Skor Resmi (%)",
+        "Total Mentah",
+        "Rata-rata Pendukung",
         "Kehadiran",
         "Review Kadiv",
         "Approval Manager",
@@ -71,7 +84,9 @@ export default function LaporanEksekutifManager() {
         row.nama,
         row.uniqueId,
         row.jenis,
-        `${row.nilaiSkor} ${row.persenSkor}`,
+        row.skorNumerik,
+        row.totalMentah,
+        row.rataRata,
         row.kehadiran,
         row.reviewKadiv,
         row.approvalManager,
@@ -121,7 +136,7 @@ export default function LaporanEksekutifManager() {
 
           <div style={{ padding: "20px 24px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "16px", flex: 1 }}>
             {dataLaporanLoading && <p role="status">Memuat laporan eksekutif...</p>}
-            {dataLaporanError && <p role="alert" style={{ color: "#b91c1c" }}>{dataLaporanError}</p>}
+            {dataLaporanError && <Alert variant="error">{dataLaporanError}</Alert>}
             
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
               <div>
@@ -131,7 +146,7 @@ export default function LaporanEksekutifManager() {
               <button type="button" onClick={handleExportExcel} disabled={isExporting || dataLaporanLoading} style={{ backgroundColor: "#16a34a", color: "white", border: "none", padding: "8px 14px", borderRadius: "8px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                 <span>📥</span> {isExporting ? "Menyiapkan ekspor..." : "Export Laporan ke Excel"}
               </button>
-              {exportError && <p role="alert" style={{ flexBasis: "100%", color: "#b91c1c" }}>{exportError}</p>}
+              {exportError && <Alert variant="error" style={{ flexBasis: "100%" }}>{exportError}</Alert>}
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px" }}>
@@ -212,7 +227,7 @@ export default function LaporanEksekutifManager() {
                         </td>
                         <td style={{ padding: "12px 8px" }}>
                           <strong style={{ color: "#0f172a" }}>{item.nilaiSkor}</strong>
-                          <span style={{ color: "#64748b", fontSize: "9px", display: "block" }}>{item.persenSkor}</span>
+                          <span style={{ color: "#64748b", fontSize: "9px", display: "block" }}>{item.detailMentah}</span>
                         </td>
                         <td style={{ padding: "12px 8px", color: "#16a34a", fontWeight: "bold" }}>{item.kehadiran}</td>
                         <td style={{ padding: "12px 8px", fontWeight: "bold", color: "#2563eb", fontSize: "10px" }}>{item.reviewKadiv}</td>
@@ -221,15 +236,15 @@ export default function LaporanEksekutifManager() {
                         <td style={{ padding: "12px 8px" }}>
                           {item.statusType === "disetujui" ? (
                             <span style={{ backgroundColor: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0", padding: "3px 8px", borderRadius: "12px", fontSize: "9px", fontWeight: "bold", whiteSpace: "nowrap", display: "inline-block" }}>
-                              ● Disetujui
+                              ● {statusLabels[item.status] || item.status || "—"}
                             </span>
                           ) : item.statusType === "perlu_revisi" ? (
                             <span style={{ backgroundColor: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", padding: "3px 8px", borderRadius: "12px", fontSize: "9px", fontWeight: "bold", whiteSpace: "nowrap", display: "inline-block" }}>
-                              ● Perlu Revisi
+                              ● {statusLabels[item.status] || item.status || "—"}
                             </span>
                           ) : (
                             <span style={{ backgroundColor: "#f8fafc", color: "#475569", border: "1px solid #cbd5e1", padding: "3px 8px", borderRadius: "12px", fontSize: "9px", fontWeight: "bold", whiteSpace: "nowrap", display: "inline-block" }}>
-                              ● {item.status || "—"}
+                              ● {statusLabels[item.status] || item.status || "—"}
                             </span>
                           )}
                         </td>

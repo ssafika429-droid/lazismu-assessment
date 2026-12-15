@@ -13,6 +13,13 @@ class AssessmentFile extends Model
 
     public const UPDATED_AT = null;
 
+    /**
+     * Lokasi penyimpanan tidak boleh ikut terkirim bila model ini diserialisasi.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['stored_name', 'file_path'];
+
     protected function casts(): array
     {
         return [

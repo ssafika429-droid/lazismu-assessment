@@ -23,11 +23,28 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 ## Lazismu setup and database safety
 
-The Composer `setup` script installs dependencies but does not generate or replace
-`APP_KEY` and does not run migrations. Review the active connection and the target
-database before applying any migration. The existing Lazismu schema is managed from
-the approved SQL baseline; pending Question Bank migrations must be reviewed and
-applied explicitly after a verified backup.
+The Composer `setup` script installs dependencies and copies `.env.example` when
+`.env` is absent. The example contains local-only defaults and does not generate
+`APP_KEY` or run migrations. Configure staging values through the approved server
+environment; never deploy the example defaults.
+
+The baseline migration only validates the 19 existing Lazismu core tables and
+their foreign-key count. It does not create those tables, and this branch does not
+include an approved core-schema DDL artifact. Before provisioning a fresh staging
+database, obtain the versioned schema-only definition from the DBA or schema owner.
+Do not infer core structure from models or test fixtures, and do not use a
+data-bearing dump as a deployment source.
+See [the staging schema DBA handoff](../docs/STAGING_SCHEMA_DBA_HANDOFF.md) for
+the requested artifact contents, migration dependencies, and isolated validation
+checklist.
+
+After the approved core schema is provisioned and verified on an isolated staging
+database, review and apply the remaining migrations in timestamp order. In
+particular, the attendance and Question Bank migrations depend on core tables.
+The default session driver is database-backed, but this repository has no
+`sessions` migration; choose a supported session store explicitly or provide the
+required table through an approved schema change. The local example uses file
+sessions and a synchronous queue only for local development.
 
 The default PHPUnit configuration forces SQLite `:memory:` and excludes the
 MySQL-only tests. Run MySQL-specific tests only with their dedicated configuration

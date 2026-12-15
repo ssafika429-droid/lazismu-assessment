@@ -13,7 +13,12 @@ function replaceBreadcrumbRole(node, roleLabel) {
   }
 
   if (isValidElement(node) && node.props.children) {
-    return cloneElement(node, {}, replaceBreadcrumbRole(node.props.children, roleLabel));
+    // Anak berupa array harus disebar sebagai argumen terpisah; bila dikirim sebagai satu array,
+    // React meminta properti "key" pada setiap elemennya.
+    const mapped = replaceBreadcrumbRole(node.props.children, roleLabel);
+    return Array.isArray(mapped)
+      ? cloneElement(node, {}, ...mapped)
+      : cloneElement(node, {}, mapped);
   }
 
   return node;
@@ -52,12 +57,13 @@ export default function NavbarHeader({
   };
 
   const handleLogout = async () => {
+    let logoutWarning = "";
     try {
       await logout();
     } catch (error) {
-      window.alert(error.response?.data?.message || "Sesi lokal dihapus, tetapi server gagal memproses logout.");
+      logoutWarning = error.response?.data?.message || "Sesi lokal dihapus, tetapi server gagal memproses logout.";
     } finally {
-      navigate("/login", { replace: true });
+      navigate("/login", { replace: true, state: logoutWarning ? { warning: logoutWarning } : undefined });
     }
   };
 

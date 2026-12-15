@@ -23,16 +23,6 @@ class DivisionsReportsDashboardApiTest extends TestCase
         Schema::connection('sqlite')->table('divisions', function (Blueprint $table): void {
             $table->boolean('is_active')->default(true);
         });
-
-        Schema::connection('sqlite')->create('promotion_details', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('assessment_id')->unique();
-            $table->string('current_position');
-            $table->string('proposed_position');
-            $table->unsignedBigInteger('current_division_id')->nullable();
-            $table->unsignedBigInteger('proposed_division_id')->nullable();
-            $table->text('recommendation')->nullable();
-        });
     }
 
     public function test_division_list_requires_authentication_and_returns_active_divisions(): void
@@ -317,6 +307,13 @@ class DivisionsReportsDashboardApiTest extends TestCase
                 $indicatorIds[$type->id],
                 '8.00',
             );
+            if ($type->id === $promotionType->id) {
+                DB::table('promotion_details')->insert([
+                    'assessment_id' => $assessment->id,
+                    'current_position' => $employee->position,
+                    'proposed_position' => 'Kepala Divisi',
+                ]);
+            }
             $workflow = app(AssessmentWorkflowService::class);
             $workflow->submit($creator, (int) $assessment->id);
 

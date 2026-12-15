@@ -1,0 +1,301 @@
+assessment_answers	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_answers	snapshot_id	bigint unsigned	NO	NULL		
+assessment_answers	response_type	varchar(10)	NO	NULL		utf8mb4_bin
+assessment_answers	score_value	decimal(5,2)	YES	NULL		
+assessment_answers	text_value	text	YES	NULL		utf8mb4_unicode_ci
+assessment_answers	created_at	datetime(6)	NO	NULL		
+assessment_answers	updated_at	datetime(6)	NO	NULL		
+assessment_attendance	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_attendance	assessment_id	bigint unsigned	NO	NULL		
+assessment_attendance	period_name	varchar(150)	YES	NULL		utf8mb4_unicode_ci
+assessment_attendance	work_days	int	NO	0		
+assessment_attendance	present	int	NO	0		
+assessment_attendance	permit	int	NO	0		
+assessment_attendance	sick	int	NO	0		
+assessment_attendance	business_trip_days	int unsigned	NO	0		
+assessment_attendance	leave_days	int	NO	0		
+assessment_attendance	alpha	int	NO	0		
+assessment_attendance	late	int	NO	0		
+assessment_attendance	attendance_percentage	decimal(5,2)	NO	0.00		
+assessment_attendance	notes	text	YES	NULL		utf8mb4_unicode_ci
+assessment_attendance	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_attendance	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+assessment_files	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_files	assessment_id	bigint unsigned	NO	NULL		
+assessment_files	original_name	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+assessment_files	stored_name	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+assessment_files	file_path	varchar(500)	NO	NULL		utf8mb4_unicode_ci
+assessment_files	mime_type	varchar(100)	YES	NULL		utf8mb4_unicode_ci
+assessment_files	file_size	bigint unsigned	YES	NULL		
+assessment_files	uploaded_by	bigint unsigned	NO	NULL		
+assessment_files	uploaded_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_histories	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_histories	assessment_id	bigint unsigned	NO	NULL		
+assessment_histories	old_status	enum('DRAFT','DIAJUKAN','REVIEW_KADIV','REVIEW_MANAGER','PERLU_REVISI','DISETUJUI','DITOLAK','SELESAI')	YES	NULL		utf8mb4_unicode_ci
+assessment_histories	new_status	enum('DRAFT','DIAJUKAN','REVIEW_KADIV','REVIEW_MANAGER','PERLU_REVISI','DISETUJUI','DITOLAK','SELESAI')	NO	NULL		utf8mb4_unicode_ci
+assessment_histories	action	varchar(100)	NO	NULL		utf8mb4_unicode_ci
+assessment_histories	description	text	YES	NULL		utf8mb4_unicode_ci
+assessment_histories	performed_by	bigint unsigned	NO	NULL		
+assessment_histories	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_interviews	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_interviews	assessment_id	bigint unsigned	NO	NULL		
+assessment_interviews	commitment	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	self_description	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	achievements	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	problem_solving	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	family_relations	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	teamwork	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	positive_traits	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	negative_traits	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	work_initiative	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	aik_knowledge	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	zakat_institutions	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	philanthropy_knowledge	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	lazismu_knowledge	text	YES	NULL		utf8mb4_unicode_ci
+assessment_interviews	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_interviews	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+assessment_periods	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_periods	name	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+assessment_periods	start_date	date	YES	NULL		
+assessment_periods	end_date	date	YES	NULL		
+assessment_periods	description	text	YES	NULL		utf8mb4_unicode_ci
+assessment_periods	is_active	tinyint(1)	YES	1		
+assessment_periods	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_question_snapshots	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_question_snapshots	assessment_id	bigint unsigned	NO	NULL		
+assessment_question_snapshots	configuration_id	bigint unsigned	NO	NULL		
+assessment_question_snapshots	configuration_item_id	bigint unsigned	NO	NULL		
+assessment_question_snapshots	question_version_id	bigint unsigned	NO	NULL		
+assessment_question_snapshots	prompt_snapshot	text	NO	NULL		utf8mb4_unicode_ci
+assessment_question_snapshots	response_type_snapshot	varchar(10)	NO	NULL		utf8mb4_bin
+assessment_question_snapshots	is_required_snapshot	tinyint(1)	NO	NULL		
+assessment_question_snapshots	display_order_snapshot	int unsigned	NO	NULL		
+assessment_question_snapshots	question_scale_min_snapshot	decimal(5,2)	YES	NULL		
+assessment_question_snapshots	question_scale_max_snapshot	decimal(5,2)	YES	NULL		
+assessment_question_snapshots	indicator_id	bigint unsigned	YES	NULL		
+assessment_question_snapshots	indicator_code_snapshot	varchar(30)	YES	NULL		utf8mb4_unicode_ci
+assessment_question_snapshots	indicator_name_snapshot	varchar(200)	YES	NULL		utf8mb4_unicode_ci
+assessment_question_snapshots	indicator_scale_min_snapshot	decimal(5,2)	YES	NULL		
+assessment_question_snapshots	indicator_scale_max_snapshot	decimal(5,2)	YES	NULL		
+assessment_question_snapshots	indicator_weight_snapshot	decimal(5,2)	YES	NULL		
+assessment_question_snapshots	created_at	datetime(6)	NO	NULL		
+assessment_reviews	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_reviews	assessment_id	bigint unsigned	NO	NULL		
+assessment_reviews	reviewer_id	bigint unsigned	NO	NULL		
+assessment_reviews	reviewer_role	enum('kadiv','manager')	NO	NULL		utf8mb4_unicode_ci
+assessment_reviews	action	enum('APPROVE','REVISION','REJECT')	NO	NULL		utf8mb4_unicode_ci
+assessment_reviews	comments	text	YES	NULL		utf8mb4_unicode_ci
+assessment_reviews	notes	text	YES	NULL		utf8mb4_unicode_ci
+assessment_reviews	reviewed_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_scores	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_scores	assessment_id	bigint unsigned	NO	NULL		
+assessment_scores	indicator_id	bigint unsigned	NO	NULL		
+assessment_scores	score	decimal(5,2)	NO	NULL		
+assessment_scores	weight_snapshot	decimal(5,2)	NO	NULL		
+assessment_scores	scale_min_snapshot	decimal(5,2)	NO	NULL		
+assessment_scores	scale_max_snapshot	decimal(5,2)	NO	NULL		
+assessment_scores	weighted_score	decimal(10,4)	NO	NULL		
+assessment_scores	notes	text	YES	NULL		utf8mb4_unicode_ci
+assessment_scores	scored_by	bigint unsigned	NO	NULL		
+assessment_scores	scored_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_tests	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_tests	assessment_id	bigint unsigned	NO	NULL		
+assessment_tests	disc_result	text	YES	NULL		utf8mb4_unicode_ci
+assessment_tests	kreaplin_result	text	YES	NULL		utf8mb4_unicode_ci
+assessment_tests	aik_result	text	YES	NULL		utf8mb4_unicode_ci
+assessment_tests	cognitive_result	text	YES	NULL		utf8mb4_unicode_ci
+assessment_tests	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessment_tests	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+assessment_types	id	bigint unsigned	NO	NULL	auto_increment	
+assessment_types	code	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+assessment_types	name	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+assessment_types	description	text	YES	NULL		utf8mb4_unicode_ci
+assessment_types	is_active	tinyint(1)	YES	1		
+assessment_types	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessments	id	bigint unsigned	NO	NULL	auto_increment	
+assessments	assessment_code	varchar(30)	NO	NULL		utf8mb4_unicode_ci
+assessments	employee_id	bigint unsigned	NO	NULL		
+assessments	assessment_type_id	bigint unsigned	NO	NULL		
+assessments	assessment_period_id	bigint unsigned	YES	NULL		
+assessments	status	enum('DRAFT','DIAJUKAN','REVIEW_KADIV','REVIEW_MANAGER','PERLU_REVISI','DISETUJUI','DITOLAK','SELESAI')	NO	DRAFT		utf8mb4_unicode_ci
+assessments	created_by	bigint unsigned	NO	NULL		
+assessments	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+assessments	submitted_at	timestamp	YES	NULL		
+assessments	completed_at	timestamp	YES	NULL		
+assessments	total_score	decimal(10,2)	NO	0.00		
+assessments	average_score	decimal(10,2)	NO	0.00		
+assessments	score_percentage	decimal(10,2)	NO	0.00		
+assessments	final_result	text	YES	NULL		utf8mb4_unicode_ci
+assessments	sda_conclusion	text	YES	NULL		utf8mb4_unicode_ci
+assessments	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+audit_logs	id	bigint unsigned	NO	NULL	auto_increment	
+audit_logs	user_id	bigint unsigned	YES	NULL		
+audit_logs	action	varchar(100)	NO	NULL		utf8mb4_unicode_ci
+audit_logs	table_name	varchar(100)	YES	NULL		utf8mb4_unicode_ci
+audit_logs	record_id	bigint unsigned	YES	NULL		
+audit_logs	old_data	json	YES	NULL		
+audit_logs	new_data	json	YES	NULL		
+audit_logs	ip_address	varchar(45)	YES	NULL		utf8mb4_unicode_ci
+audit_logs	user_agent	text	YES	NULL		utf8mb4_unicode_ci
+audit_logs	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+cache	key	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+cache	value	mediumtext	NO	NULL		utf8mb4_unicode_ci
+cache	expiration	bigint	NO	NULL		
+cache_locks	key	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+cache_locks	owner	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+cache_locks	expiration	bigint	NO	NULL		
+divisions	id	bigint unsigned	NO	NULL	auto_increment	
+divisions	code	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+divisions	name	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+divisions	description	text	YES	NULL		utf8mb4_unicode_ci
+divisions	is_active	tinyint(1)	YES	1		
+divisions	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+divisions	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+employee_status_histories	id	bigint unsigned	NO	NULL	auto_increment	
+employee_status_histories	employee_id	bigint unsigned	NO	NULL		
+employee_status_histories	old_status	varchar(50)	YES	NULL		utf8mb4_unicode_ci
+employee_status_histories	new_status	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+employee_status_histories	reason	text	YES	NULL		utf8mb4_unicode_ci
+employee_status_histories	assessment_id	bigint unsigned	YES	NULL		
+employee_status_histories	changed_by	bigint unsigned	YES	NULL		
+employee_status_histories	changed_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+employees	id	bigint unsigned	NO	NULL	auto_increment	
+employees	employee_code	varchar(30)	NO	NULL		utf8mb4_unicode_ci
+employees	name	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+employees	position	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+employees	division_id	bigint unsigned	NO	NULL		
+employees	status	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+employees	start_date	date	YES	NULL		
+employees	phone	varchar(30)	YES	NULL		utf8mb4_unicode_ci
+employees	email	varchar(150)	YES	NULL		utf8mb4_unicode_ci
+employees	education	varchar(255)	YES	NULL		utf8mb4_unicode_ci
+employees	gender	enum('Laki-laki','Perempuan')	YES	NULL		utf8mb4_unicode_ci
+employees	notes	text	YES	NULL		utf8mb4_unicode_ci
+employees	created_by	bigint unsigned	YES	NULL		
+employees	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+employees	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+failed_jobs	id	bigint unsigned	NO	NULL	auto_increment	
+failed_jobs	uuid	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+failed_jobs	connection	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+failed_jobs	queue	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+failed_jobs	payload	longtext	NO	NULL		utf8mb4_unicode_ci
+failed_jobs	exception	longtext	NO	NULL		utf8mb4_unicode_ci
+failed_jobs	failed_at	timestamp	NO	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+indicators	id	bigint unsigned	NO	NULL	auto_increment	
+indicators	indicator_code	varchar(30)	NO	NULL		utf8mb4_unicode_ci
+indicators	assessment_type_id	bigint unsigned	NO	NULL		
+indicators	name	varchar(200)	NO	NULL		utf8mb4_unicode_ci
+indicators	description	text	YES	NULL		utf8mb4_unicode_ci
+indicators	weight	decimal(5,2)	NO	NULL		
+indicators	scale_min	decimal(5,2)	NO	1.00		
+indicators	scale_max	decimal(5,2)	NO	10.00		
+indicators	display_order	int	NO	1		
+indicators	is_active	tinyint(1)	NO	1		
+indicators	created_by	bigint unsigned	YES	NULL		
+indicators	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+indicators	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+job_batches	id	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+job_batches	name	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+job_batches	total_jobs	int	NO	NULL		
+job_batches	pending_jobs	int	NO	NULL		
+job_batches	failed_jobs	int	NO	NULL		
+job_batches	failed_job_ids	longtext	NO	NULL		utf8mb4_unicode_ci
+job_batches	options	mediumtext	YES	NULL		utf8mb4_unicode_ci
+job_batches	cancelled_at	int	YES	NULL		
+job_batches	created_at	int	NO	NULL		
+job_batches	finished_at	int	YES	NULL		
+jobs	id	bigint unsigned	NO	NULL	auto_increment	
+jobs	queue	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+jobs	payload	longtext	NO	NULL		utf8mb4_unicode_ci
+jobs	attempts	smallint unsigned	NO	NULL		
+jobs	reserved_at	int unsigned	YES	NULL		
+jobs	available_at	int unsigned	NO	NULL		
+jobs	created_at	int unsigned	NO	NULL		
+migrations	id	int unsigned	NO	NULL	auto_increment	
+migrations	migration	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+migrations	batch	int	NO	NULL		
+notifications	id	bigint unsigned	NO	NULL	auto_increment	
+notifications	user_id	bigint unsigned	NO	NULL		
+notifications	assessment_id	bigint unsigned	YES	NULL		
+notifications	type	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+notifications	title	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+notifications	message	text	NO	NULL		utf8mb4_unicode_ci
+notifications	is_read	tinyint(1)	NO	0		
+notifications	read_at	timestamp	YES	NULL		
+notifications	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+password_reset_tokens	email	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+password_reset_tokens	token	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+password_reset_tokens	created_at	timestamp	YES	NULL		
+personal_access_tokens	id	bigint unsigned	NO	NULL	auto_increment	
+personal_access_tokens	tokenable_type	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+personal_access_tokens	tokenable_id	bigint unsigned	NO	NULL		
+personal_access_tokens	name	text	NO	NULL		utf8mb4_unicode_ci
+personal_access_tokens	token	varchar(64)	NO	NULL		utf8mb4_unicode_ci
+personal_access_tokens	abilities	text	YES	NULL		utf8mb4_unicode_ci
+personal_access_tokens	last_used_at	timestamp	YES	NULL		
+personal_access_tokens	expires_at	timestamp	YES	NULL		
+personal_access_tokens	created_at	timestamp	YES	NULL		
+personal_access_tokens	updated_at	timestamp	YES	NULL		
+promotion_details	id	bigint unsigned	NO	NULL	auto_increment	
+promotion_details	assessment_id	bigint unsigned	NO	NULL		
+promotion_details	current_position	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+promotion_details	proposed_position	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+promotion_details	current_division_id	bigint unsigned	YES	NULL		
+promotion_details	proposed_division_id	bigint unsigned	YES	NULL		
+promotion_details	recommendation	text	YES	NULL		utf8mb4_unicode_ci
+promotion_details	sk_number	varchar(100)	YES	NULL		utf8mb4_unicode_ci
+promotion_details	sk_date	date	YES	NULL		
+promotion_details	effective_date	date	YES	NULL		
+promotion_details	inauguration_date	date	YES	NULL		
+promotion_details	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+promotion_details	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+question_bank_configuration_items	id	bigint unsigned	NO	NULL	auto_increment	
+question_bank_configuration_items	configuration_id	bigint unsigned	NO	NULL		
+question_bank_configuration_items	question_id	bigint unsigned	NO	NULL		
+question_bank_configuration_items	question_version_id	bigint unsigned	NO	NULL		
+question_bank_configuration_items	indicator_id	bigint unsigned	YES	NULL		
+question_bank_configuration_items	is_required	tinyint(1)	NO	NULL		
+question_bank_configuration_items	display_order	int unsigned	NO	NULL		
+question_bank_configuration_items	created_at	datetime(6)	NO	NULL		
+question_bank_configuration_items	updated_at	datetime(6)	NO	NULL		
+question_bank_configurations	id	bigint unsigned	NO	NULL	auto_increment	
+question_bank_configurations	assessment_type_id	bigint unsigned	NO	NULL		
+question_bank_configurations	version_number	int unsigned	NO	NULL		
+question_bank_configurations	status	varchar(12)	NO	NULL		utf8mb4_bin
+question_bank_configurations	published_at	datetime(6)	YES	NULL		
+question_bank_configurations	created_by	bigint unsigned	NO	NULL		
+question_bank_configurations	created_at	datetime(6)	NO	NULL		
+question_bank_configurations	updated_at	datetime(6)	NO	NULL		
+question_bank_configurations	published_for_type_id	bigint unsigned	YES	NULL	VIRTUAL GENERATED	
+question_versions	id	bigint unsigned	NO	NULL	auto_increment	
+question_versions	question_id	bigint unsigned	NO	NULL		
+question_versions	version_number	int unsigned	NO	NULL		
+question_versions	prompt	text	NO	NULL		utf8mb4_unicode_ci
+question_versions	response_type	varchar(10)	NO	NULL		utf8mb4_bin
+question_versions	scale_min	decimal(5,2)	YES	NULL		
+question_versions	scale_max	decimal(5,2)	YES	NULL		
+question_versions	created_by	bigint unsigned	NO	NULL		
+question_versions	created_at	datetime(6)	NO	NULL		
+questions	id	bigint unsigned	NO	NULL	auto_increment	
+questions	archived_at	datetime(6)	YES	NULL		
+questions	created_by	bigint unsigned	NO	NULL		
+questions	created_at	datetime(6)	NO	NULL		
+questions	updated_at	datetime(6)	NO	NULL		
+roles	id	bigint unsigned	NO	NULL	auto_increment	
+roles	name	varchar(50)	NO	NULL		utf8mb4_unicode_ci
+roles	display_name	varchar(100)	NO	NULL		utf8mb4_unicode_ci
+roles	description	text	YES	NULL		utf8mb4_unicode_ci
+roles	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+roles	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	
+users	id	bigint unsigned	NO	NULL	auto_increment	
+users	role_id	bigint unsigned	NO	NULL		
+users	username	varchar(100)	NO	NULL		utf8mb4_unicode_ci
+users	password	varchar(255)	NO	NULL		utf8mb4_unicode_ci
+users	name	varchar(150)	NO	NULL		utf8mb4_unicode_ci
+users	email	varchar(150)	YES	NULL		utf8mb4_unicode_ci
+users	division_id	bigint unsigned	YES	NULL		
+users	avatar	varchar(10)	YES	NULL		utf8mb4_unicode_ci
+users	is_active	tinyint(1)	YES	1		
+users	last_login_at	timestamp	YES	NULL		
+users	created_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED	
+users	updated_at	timestamp	YES	CURRENT_TIMESTAMP	DEFAULT_GENERATED on update CURRENT_TIMESTAMP	

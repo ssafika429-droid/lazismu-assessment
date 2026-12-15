@@ -71,6 +71,28 @@ class AssessmentWorkflowApiTest extends TestCase
         ]);
     }
 
+    public function test_submit_does_not_require_attendance_and_detail_stays_null_safe(): void
+    {
+        // Regresi bug B: Rekrutmen (dan jenis lain) tidak diblokir backend karena absensi kosong;
+        // aturan wajib-absensi per jenis hanya ada di formulir, dan data kosong tidak membuat galat.
+        [$sda, $assessment] = $this->createCompleteAssessment();
+
+        $this->assertDatabaseCount('assessment_attendance', 0);
+
+        $this->actingAs($sda, 'sanctum')
+            ->postJson('/api/assessments/'.$assessment->id.'/submit')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'REVIEW_KADIV');
+
+        $this->actingAs($sda, 'sanctum')
+            ->getJson('/api/assessments/'.$assessment->id.'/attendance')
+            ->assertSuccessful();
+
+        $this->actingAs($sda, 'sanctum')
+            ->getJson('/api/assessments/'.$assessment->id)
+            ->assertOk();
+    }
+
     public function test_submission_notifies_only_active_kadiv_in_the_employee_division_and_rejects_duplicate_submit(): void
     {
         [$sda, $assessment] = $this->createCompleteAssessment();

@@ -1,6 +1,8 @@
+import AssessmentAnswersView from "../../components/AssessmentAnswersView";
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import useApiList, {
-  fetchApiListTotal,
+  fetchAssessmentSummary,
   normalizeAssessmentRecord,
 } from "../../services/useApiList";
 import { approvalService, assessmentService, getApiErrorMessage } from "../../services/api";
@@ -8,6 +10,7 @@ import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
 
 export default function DashboardKadiv() {
   // State untuk toggle sidebar responsif di layar kecil
@@ -25,8 +28,9 @@ export default function DashboardKadiv() {
   const [page, setPage] = useState(1);
   const [summaryVersion, setSummaryVersion] = useState(0);
   const [assessmentSummary, setAssessmentSummary] = useState(null);
-  const [summaryLoading, setSummaryLoading] = useState(true);
-  const [summaryError, setSummaryError] = useState("");
+  const [summaryRequest, setSummaryRequest] = useState({ version: null, error: "" });
+  const summaryLoading = summaryRequest.version !== summaryVersion;
+  const summaryError = summaryRequest.version === summaryVersion ? summaryRequest.error : "";
   const assessmentQuery = useApiList(
     assessmentService.list,
     { status: "REVIEW_KADIV", page, per_page: 15 },
@@ -40,36 +44,33 @@ export default function DashboardKadiv() {
 
   useEffect(() => {
     let active = true;
-    const count = (filters = {}) =>
-      fetchApiListTotal(assessmentService.list, filters);
-
-    Promise.all([
-      count(),
-      count({ status: "REVIEW_KADIV" }),
-      count({ status: "REVIEW_MANAGER" }),
-      count({ status: "PERLU_REVISI" }),
-      count({ status: "DISETUJUI" }),
-      count({ status: "DITOLAK" }),
-      count({ status: "SELESAI" }),
-      count({ assessment_type: "PROMOSI_KADIV" }),
-    ])
-      .then(([total, pending, reviewManager, revision, approved, rejected, completed, promotions]) => {
+    fetchAssessmentSummary(assessmentService.summary)
+      .then((counts) => {
         if (active) {
           setAssessmentSummary({
-            total,
-            pending,
-            reviewed: reviewManager + revision + approved + rejected + completed,
-            promotions,
+            total: counts.total,
+            pending: counts.byStatus("REVIEW_KADIV"),
+            reviewed: ["REVIEW_MANAGER", "PERLU_REVISI", "DISETUJUI", "DITOLAK", "SELESAI"]
+              .reduce((sum, status) => sum + counts.byStatus(status), 0),
+            promotions: counts.byType("PROMOSI_KADIV"),
           });
         }
       })
       .catch((requestError) => {
         if (active) {
-          setSummaryError(getApiErrorMessage(requestError, "Gagal memuat ringkasan asesmen."));
+          setSummaryRequest({
+            version: summaryVersion,
+            error: getApiErrorMessage(requestError, "Gagal memuat ringkasan asesmen."),
+          });
         }
       })
       .finally(() => {
-        if (active) setSummaryLoading(false);
+        if (active) {
+          setSummaryRequest((current) => ({
+            version: summaryVersion,
+            error: current.version === summaryVersion ? current.error : "",
+          }));
+        }
       });
 
     return () => {
@@ -86,6 +87,31 @@ export default function DashboardKadiv() {
     setActionSuccess("");
     setIsModalOpen(true);
   };
+
+  // "Buka Review" dari halaman Review Penilaian membuka asesmen terpilih langsung.
+  const location = useLocation();
+  const navigateRoute = useNavigate();
+  const requestedAssessmentId = location.state?.openAssessmentId ?? null;
+  useEffect(() => {
+    if (requestedAssessmentId === null) return undefined;
+    let active = true;
+    assessmentService
+      .get(requestedAssessmentId)
+      .then((response) => {
+        const detail = response.data?.data;
+        if (active && detail) handleOpenModal(normalizeAssessmentRecord(detail));
+      })
+      .catch((requestError) => {
+        if (active) setActionError(getApiErrorMessage(requestError, "Gagal membuka asesmen yang dipilih."));
+      })
+      .finally(() => {
+        if (active) navigateRoute(location.pathname, { replace: true, state: null });
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedAssessmentId]);
 
   const handleCloseModal = () => {
     if (isSubmitting) return;
@@ -263,9 +289,9 @@ export default function DashboardKadiv() {
               <h2 style={{ margin: "0 0 6px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Dashboard Kepala Divisi (Kadiv)</h2>
               <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>Telaah hasil penilaian dari SDA, berikan catatan rekomendasi amil, dan teruskan untuk persetujuan Manager Eksekutif.</p>
             </div>
-            {actionError && <p className="kadiv-dashboard-state" role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
+            {actionError && <Alert variant="error">{actionError}</Alert>}
             {actionSuccess && <p className="kadiv-dashboard-state" role="status" style={{ color: "#15803d" }}>{actionSuccess}</p>}
-            {summaryError && <p role="alert" style={{ color: "#b91c1c" }}>{summaryError}</p>}
+            {summaryError && <Alert variant="error">{summaryError}</Alert>}
 
             <div className="kadiv-dashboard-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "16px" }}>
               <div className="kadiv-dashboard-stat" style={{ backgroundColor: "white", padding: "16px", borderRadius: "10px", border: "1px solid #e2e8f0", textAlign: "center" }}>
@@ -310,7 +336,7 @@ export default function DashboardKadiv() {
                   </thead>
                   <tbody>
                     {isLoading && <tr><td colSpan="7" style={{ padding: 14 }}>Memuat asesmen...</td></tr>}
-                    {error && <tr><td colSpan="7" role="alert" style={{ padding: 14, color: "#b91c1c" }}>{error}</td></tr>}
+                    {error && <tr><td colSpan="7"><Alert variant="error">{error}</Alert></td></tr>}
                     {!isLoading && !error && pendingReviews.length === 0 && <tr><td colSpan="7" style={{ padding: 14, textAlign: "center" }}>Tidak ada asesmen yang perlu direview.</td></tr>}
                     {pendingReviews.map((item) => (
                       <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -362,7 +388,7 @@ export default function DashboardKadiv() {
                     <strong style={{ color: "#0f172a" }}>{selectedAmil.nama} ({selectedAmil.uniqueId})</strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span style={{ color: "#64748b" }}>Skor Rata-Rata SDA:</span>
+                    <span style={{ color: "#64748b" }}>Skor Resmi (persentase berbobot):</span>
                     <strong style={{ color: "#c2410c" }}>{selectedAmil.skor}</strong>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -371,7 +397,9 @@ export default function DashboardKadiv() {
                   </div>
                 </div>
 
-                {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
+                <AssessmentAnswersView key={selectedAmil.id} assessmentId={selectedAmil.id} />
+
+                {actionError && <Alert variant="error">{actionError}</Alert>}
                 <form onSubmit={handleSubmitReview} id="review-form" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   <div>
                     <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "6px", textTransform: "uppercase", fontSize: "10px" }}>TINDAKAN REVIEW KADIV *</label>

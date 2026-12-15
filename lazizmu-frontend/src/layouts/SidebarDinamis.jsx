@@ -1,14 +1,34 @@
 
+import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import logoLazismu from "../../src/assets/logo.png";
 import { MdDashboard, MdPeopleAlt, MdNotificationsActive, MdOutlineRateReview } from "react-icons/md";
 import { FaMarker, FaHistory, FaUser } from "react-icons/fa";
 import { TbContract, TbReportSearch } from "react-icons/tb";
-import { FaPeopleGroup, FaChartLine, FaKey } from "react-icons/fa6";
-import { FiBookOpen } from "react-icons/fi";
+import { FaPeopleGroup, FaKey } from "react-icons/fa6";
+import { FiAward, FiChevronDown, FiChevronRight, FiFileText, FiTrendingUp, FiUserPlus } from "react-icons/fi";
 import { useAuth } from "../auth/auth";
+import { findAssessmentObjectByCode, findAssessmentObjectBySlug } from "../services/assessmentObjects";
 
 import "../styles/global.css";
+
+// Kelola Asesmen: satu objek per jenis asesmen. Setiap objek membuka halaman Kelola Asesmen
+// miliknya (/kelola-asesmen/<objek>) dengan 4 langkah: Indikator, Bank Soal, Susun Formulir,
+// Periksa & Terbitkan. Route lama (/indikator, /question-bank, /susun-soal) tetap tersedia.
+const KELOLA_ASESMEN_MENU = [
+  { label: "Rekrutmen", code: "REKRUTMEN", Icon: FiUserPlus },
+  { label: "Karyawan Kontrak", code: "STUDI_KONTRAK", Icon: FiFileText },
+  { label: "Promosi Kadiv", code: "PROMOSI_KADIV", Icon: FiTrendingUp },
+  { label: "Promosi Manager", code: "PROMOSI_MANAGER", Icon: FiAward },
+];
+
+// Penilaian SDA: route lama tidak berubah.
+const PENILAIAN_SDA_MENU = [
+  { label: "Rekrutmen", path: "/rekrutmen", Icon: FaMarker, size: 12 },
+  { label: "Karyawan Kontrak", path: "/karyawan-kontrak", Icon: TbContract, size: 15 },
+  { label: "Promosi Kadiv", path: "/promosi-kadiv", Icon: FaPeopleGroup, size: 16 },
+  { label: "Promosi Manager", path: "/promosi-manager", Icon: FaPeopleGroup, size: 16 },
+];
 
 export default function SidebarDinamis({ isOpen, onClose }) {
   const navigate = useNavigate();
@@ -28,9 +48,21 @@ export default function SidebarDinamis({ isOpen, onClose }) {
     return currentPath === path;
   };
 
+  const kelolaSlug = currentPath.startsWith("/kelola-asesmen/")
+    ? currentPath.slice("/kelola-asesmen/".length).split("/")[0]
+    : null;
+  const currentAssessmentTypeCode = kelolaSlug
+    ? findAssessmentObjectBySlug(kelolaSlug)?.code
+    : currentPath === "/susun-soal" ? location.state?.assessmentTypeCode : undefined;
+  const isPenilaianSdaActive = PENILAIAN_SDA_MENU.some((item) => isActive(item.path));
+  const [penilaianSdaOpen, setPenilaianSdaOpen] = useState(true);
+  const showPenilaianSda = penilaianSdaOpen || isPenilaianSdaActive;
+
   const menuStyle = {
     padding: "5px 10px",
     borderRadius: "8px",
+    backgroundColor: "transparent",
+    border: "none",
     color: "#ffffff",
     fontSize: "12px",
     fontWeight: "500",
@@ -38,7 +70,19 @@ export default function SidebarDinamis({ isOpen, onClose }) {
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    textDecoration: "none"
+    textAlign: "left",
+    textDecoration: "none",
+    fontFamily: "inherit",
+    width: "100%",
+  };
+
+  const sectionTitleStyle = {
+    padding: "10px 10px 3px 10px",
+    fontSize: "10px",
+    color: "#ffffff",
+    fontWeight: "bold",
+    textTransform: "uppercase",
+    textAlign: "center",
   };
 
   const activeMenuStyle = {
@@ -139,58 +183,96 @@ export default function SidebarDinamis({ isOpen, onClose }) {
           <nav style={{ padding: "0 10px", display: "flex", flexDirection: "column", gap: "3px" }}>
             {isKadiv ? (
               <>
-                <div onClick={() => { navigate("/kadiv/dashboard"); onClose && onClose(); }} style={isActive("/kadiv/dashboard") ? activeMenuStyle : menuStyle}><MdDashboard size={15}/> Dashboard Kadiv</div>
-                <div onClick={() => { navigate("/kadiv/review"); onClose && onClose(); }} style={isActive("/kadiv/review") ? activeMenuStyle : menuStyle}><MdOutlineRateReview size={15}/> Review Penilaian</div>
-                <div onClick={() => { navigate("/kadiv/laporan"); onClose && onClose(); }} style={isActive("/kadiv/laporan") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Divisi</div>
-                <div onClick={() => { navigate("/kadiv/riwayat"); onClose && onClose(); }} style={isActive("/kadiv/riwayat") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Review</div>
-                <div onClick={() => { navigate("/kadiv/notifikasi"); onClose && onClose(); }} style={isActive("/kadiv/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</div>
-                </div>
-                <div onClick={() => { navigate("/kadiv/profil"); onClose && onClose(); }} style={isActive("/kadiv/profil") ? activeMenuStyle : menuStyle}>
+                <button type="button" aria-current={isActive("/kadiv/dashboard") ? "page" : undefined} onClick={() => { navigate("/kadiv/dashboard"); onClose && onClose(); }} style={isActive("/kadiv/dashboard") ? activeMenuStyle : menuStyle}><MdDashboard size={15}/> Dashboard Kadiv</button>
+                <button type="button" aria-current={isActive("/kadiv/review") ? "page" : undefined} onClick={() => { navigate("/kadiv/review"); onClose && onClose(); }} style={isActive("/kadiv/review") ? activeMenuStyle : menuStyle}><MdOutlineRateReview size={15}/> Review Penilaian</button>
+                <button type="button" aria-current={isActive("/kadiv/laporan") ? "page" : undefined} onClick={() => { navigate("/kadiv/laporan"); onClose && onClose(); }} style={isActive("/kadiv/laporan") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Divisi</button>
+                <button type="button" aria-current={isActive("/kadiv/riwayat") ? "page" : undefined} onClick={() => { navigate("/kadiv/riwayat"); onClose && onClose(); }} style={isActive("/kadiv/riwayat") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Review</button>
+                <button type="button" aria-current={isActive("/kadiv/notifikasi") ? "page" : undefined} onClick={() => { navigate("/kadiv/notifikasi"); onClose && onClose(); }} style={isActive("/kadiv/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</span>
+                </button>
+                <button type="button" aria-current={isActive("/kadiv/profil") ? "page" : undefined} onClick={() => { navigate("/kadiv/profil"); onClose && onClose(); }} style={isActive("/kadiv/profil") ? activeMenuStyle : menuStyle}>
                   <FaUser size={15}/> Profil Akun
-                </div>
+                </button>
               </>
             ) : isManager ? (
               <>
                 {/* Menu Manager */}
-                <div onClick={() => { navigate("/manager/dashboard"); onClose && onClose(); }} style={isActive("/manager/dashboard") ? activeMenuStyle : menuStyle}><MdDashboard size={15}/> Dashboard Manager</div>
-                <div onClick={() => { navigate("/manager/review-approval"); onClose && onClose(); }} style={isActive("/manager/review-approval") ? activeMenuStyle : menuStyle}><MdOutlineRateReview size={15}/> Review &amp; Approval</div>
-                <div onClick={() => { navigate("/manager/laporan-eksekutif"); onClose && onClose(); }} style={isActive("/manager/laporan-eksekutif") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Eksekutif</div>
-                <div onClick={() => { navigate("/manager/riwayat-arsip"); onClose && onClose(); }} style={isActive("/manager/riwayat-arsip") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Arsip</div>
-                <div onClick={() => { navigate("/manager/notifikasi"); onClose && onClose(); }} style={isActive("/manager/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</div>
-                </div>
-                <div onClick={() => { navigate("/manager/profil"); onClose && onClose(); }} style={isActive("/manager/profil") ? activeMenuStyle : menuStyle}>
+                <button type="button" aria-current={isActive("/manager/dashboard") ? "page" : undefined} onClick={() => { navigate("/manager/dashboard"); onClose && onClose(); }} style={isActive("/manager/dashboard") ? activeMenuStyle : menuStyle}><MdDashboard size={15}/> Dashboard Manager</button>
+                <button type="button" aria-current={isActive("/manager/review-approval") ? "page" : undefined} onClick={() => { navigate("/manager/review-approval"); onClose && onClose(); }} style={isActive("/manager/review-approval") ? activeMenuStyle : menuStyle}><MdOutlineRateReview size={15}/> Review &amp; Approval</button>
+                <button type="button" aria-current={isActive("/manager/laporan-eksekutif") ? "page" : undefined} onClick={() => { navigate("/manager/laporan-eksekutif"); onClose && onClose(); }} style={isActive("/manager/laporan-eksekutif") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Eksekutif</button>
+                <button type="button" aria-current={isActive("/manager/riwayat-arsip") ? "page" : undefined} onClick={() => { navigate("/manager/riwayat-arsip"); onClose && onClose(); }} style={isActive("/manager/riwayat-arsip") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Arsip</button>
+                <button type="button" aria-current={isActive("/manager/notifikasi") ? "page" : undefined} onClick={() => { navigate("/manager/notifikasi"); onClose && onClose(); }} style={isActive("/manager/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</span>
+                </button>
+                <button type="button" aria-current={isActive("/manager/profil") ? "page" : undefined} onClick={() => { navigate("/manager/profil"); onClose && onClose(); }} style={isActive("/manager/profil") ? activeMenuStyle : menuStyle}>
                   <FaUser size={15}/> Profil Akun
-                </div>
+                </button>
               </>
             ) : (
               <>
                 {/* SDA / Penilai */}
-                <div onClick={() => { navigate("/dashboard"); onClose && onClose(); }} style={isActive("/dashboard") ? activeMenuStyle : menuStyle}>
+                <button type="button" aria-current={isActive("/dashboard") ? "page" : undefined} onClick={() => { navigate("/dashboard"); onClose && onClose(); }} style={isActive("/dashboard") ? activeMenuStyle : menuStyle}>
                   <MdDashboard size={15} /> Dashboard
-                </div>
+                </button>
 
-                <div onClick={() => { navigate("/data-karyawan"); onClose && onClose(); }} style={isActive("/data-karyawan") ? activeMenuStyle : menuStyle}><MdPeopleAlt size={15} /> Data Karyawan / Calon</div>
-                <div onClick={() => { navigate("/laporan-asesmen"); onClose && onClose(); }} style={isActive("/laporan-asesmen") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Assessment</div>
-                <div onClick={() => { navigate("/riwayat-penilaian"); onClose && onClose(); }} style={isActive("/riwayat-penilaian") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Penilaian</div>
-                <div onClick={() => { navigate("/indikator"); onClose && onClose(); }} style={isActive("/indikator") ? activeMenuStyle : menuStyle}><FaChartLine size={15} /> Indikator Penilaian</div>
-                <div onClick={() => { navigate("/question-bank"); onClose && onClose(); }} style={isActive("/question-bank") ? activeMenuStyle : menuStyle}><FiBookOpen size={15} /> Bank Pertanyaan</div>
+                <button type="button" aria-current={isActive("/data-karyawan") ? "page" : undefined} onClick={() => { navigate("/data-karyawan"); onClose && onClose(); }} style={isActive("/data-karyawan") ? activeMenuStyle : menuStyle}><MdPeopleAlt size={15} /> Data Karyawan / Calon</button>
+                <button type="button" aria-current={isActive("/laporan-asesmen") ? "page" : undefined} onClick={() => { navigate("/laporan-asesmen"); onClose && onClose(); }} style={isActive("/laporan-asesmen") ? activeMenuStyle : menuStyle}><TbReportSearch size={17}/> Laporan Assessment</button>
+                <button type="button" aria-current={isActive("/riwayat-penilaian") ? "page" : undefined} onClick={() => { navigate("/riwayat-penilaian"); onClose && onClose(); }} style={isActive("/riwayat-penilaian") ? activeMenuStyle : menuStyle}><FaHistory size={15}/> Riwayat Penilaian</button>
 
-                <div onClick={() => { navigate("/kelola-akun"); onClose && onClose(); }} style={isActive("/kelola-akun") ? activeMenuStyle : menuStyle}><FaKey size={15}/> Kelola Akun</div>
-                <div onClick={() => { navigate("/profil"); onClose && onClose(); }} style={isActive("/profil") ? activeMenuStyle : menuStyle}><FaUser size={15} /> Profil Akun</div>
-                <div onClick={() => { navigate("/notifikasi"); onClose && onClose(); }} style={isActive("/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</div>
-                </div>
+                <button type="button" aria-current={isActive("/kelola-akun") ? "page" : undefined} onClick={() => { navigate("/kelola-akun"); onClose && onClose(); }} style={isActive("/kelola-akun") ? activeMenuStyle : menuStyle}><FaKey size={15}/> Kelola Akun</button>
+                <button type="button" aria-current={isActive("/profil") ? "page" : undefined} onClick={() => { navigate("/profil"); onClose && onClose(); }} style={isActive("/profil") ? activeMenuStyle : menuStyle}><FaUser size={15} /> Profil Akun</button>
+                <button type="button" aria-current={isActive("/notifikasi") ? "page" : undefined} onClick={() => { navigate("/notifikasi"); onClose && onClose(); }} style={isActive("/notifikasi") ? { ...activeMenuStyle, justifyContent: "space-between" } : { ...menuStyle, justifyContent: "space-between" }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdNotificationsActive size={17}/> Notifikasi</span>
+                </button>
                 
-                <div style={{ padding: "10px 10px 3px 10px", fontSize: "10px", color: "#ffffff", fontWeight: "bold", textTransform: "uppercase", textAlign: "center" }}>PENILAIAN SDA</div>
-                
-                <div onClick={() => { navigate("/rekrutmen"); onClose && onClose(); }} style={isActive("/rekrutmen") ? activeMenuStyle : menuStyle}><FaMarker size={12}/> Peserta Rekrutmen</div>
-                <div onClick={() => { navigate("/karyawan-kontrak"); onClose && onClose(); }} style={isActive("/karyawan-kontrak") ? activeMenuStyle : menuStyle}><TbContract size={15} /> Karyawan Kontrak</div>
-                <div onClick={() => { navigate("/promosi-kadiv"); onClose && onClose(); }} style={isActive("/promosi-kadiv") ? activeMenuStyle : menuStyle}><FaPeopleGroup size={16}/> Promosi Kadiv</div>
-                <div onClick={() => { navigate("/promosi-manager"); onClose && onClose(); }} style={isActive("/promosi-manager") ? activeMenuStyle : menuStyle}><FaPeopleGroup size={16}/> Promosi Manager</div>
-               
-              
+                {/* KELOLA ASESMEN: satu menu per objek asesmen */}
+                <div style={sectionTitleStyle}>KELOLA ASESMEN</div>
+                {KELOLA_ASESMEN_MENU.map(({ label, code, Icon }) => {
+                  const active = currentAssessmentTypeCode === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => { navigate(`/kelola-asesmen/${findAssessmentObjectByCode(code).slug}`); onClose && onClose(); }}
+                      style={active ? activeMenuStyle : menuStyle}
+                    >
+                      <Icon size={15} /> {label}
+                    </button>
+                  );
+                })}
+
+                {/* PENILAIAN SDA: struktur dan route lama, dikelompokkan di bawah "Penilaian SDA" */}
+                <div style={sectionTitleStyle}>PENILAIAN SDA</div>
+                <button
+                  type="button"
+                  aria-expanded={showPenilaianSda}
+                  aria-controls="sidebar-penilaian-sda"
+                  onClick={() => setPenilaianSdaOpen(!showPenilaianSda)}
+                  style={{
+                    ...menuStyle,
+                    justifyContent: "space-between",
+                    ...(isPenilaianSdaActive && !showPenilaianSda ? { backgroundColor: "rgba(255,255,255,0.2)" } : {}),
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}><MdOutlineRateReview size={16} /> Penilaian SDA</span>
+                  {showPenilaianSda ? <FiChevronDown size={14} aria-hidden="true" /> : <FiChevronRight size={14} aria-hidden="true" />}
+                </button>
+                {showPenilaianSda && (
+                  <div id="sidebar-penilaian-sda" role="group" aria-label="Penilaian SDA" style={{ display: "flex", flexDirection: "column", gap: "3px", paddingLeft: "14px" }}>
+                    {PENILAIAN_SDA_MENU.map(({ label, path, Icon, size }) => (
+                      <button
+                        key={path}
+                        type="button"
+                        aria-current={isActive(path) ? "page" : undefined}
+                        onClick={() => { navigate(path); onClose && onClose(); }}
+                        style={isActive(path) ? activeMenuStyle : menuStyle}
+                      >
+                        <Icon size={size} /> {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </nav>

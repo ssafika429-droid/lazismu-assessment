@@ -48,6 +48,10 @@ class AuthController extends Controller
             ], 403);
         }
 
+        if (array_key_exists('last_login_at', $user->getAttributes())) {
+            User::query()->whereKey($user->id)->update(['last_login_at' => now()]);
+        }
+
         if ($request->hasSession()) {
             Auth::guard('web')->login($user);
             $request->session()->regenerate();
@@ -109,6 +113,7 @@ class AuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'is_active' => $user->is_active,
+            'must_change_password' => (bool) ($user->getAttributes()['must_change_password'] ?? false),
             'role' => $user->role === null ? null : [
                 'name' => $user->role->name,
                 'display_name' => $user->role->display_name,

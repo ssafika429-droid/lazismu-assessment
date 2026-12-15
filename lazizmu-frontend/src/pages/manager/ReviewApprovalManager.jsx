@@ -10,6 +10,7 @@ import SidebarManager from "./SidebarManager";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
 
 export default function ReviewApprovalManager() {
   const navigate = useNavigate();
@@ -88,7 +89,7 @@ export default function ReviewApprovalManager() {
               <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Review &amp; Approval Manager</h2>
               <p style={{ margin: 0, fontSize: "11px", color: "#64748b" }}>Otoritas tertinggi penentuan hasil akhir seleksi rekrutmen, pengangkatan amil kontrak, dan penetapan Kepala Divisi Lazismu.</p>
             </div>
-            {summaryError && <p role="alert" style={{ color: "#b91c1c" }}>{summaryError}</p>}
+            {summaryError && <Alert variant="error">{summaryError}</Alert>}
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "16px" }}>
               <div style={{ backgroundColor: "white", padding: "16px 20px", borderRadius: "10px", border: "1px solid #e2e8f0" }}>
@@ -141,7 +142,7 @@ export default function ReviewApprovalManager() {
               
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", border: "1px dashed #cbd5e1", borderRadius: "8px", backgroundColor: "#fafafa", gap: "8px", textAlign: "center" }}>
                 {isLoading && <p role="status">Memuat daftar asesmen...</p>}
-                {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
+                {error && <Alert variant="error">{error}</Alert>}
                 {!isLoading && !error && pendingAssessments.length === 0 && (
                   <>
                 <div style={{ width: "36px", height: "36px", borderRadius: "50%", backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", display: "flex", justifyContent: "center", alignItems: "center", color: "#16a34a", fontSize: "16px" }}>

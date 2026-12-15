@@ -43,6 +43,12 @@ class ResetPasswordController extends Controller
 
             return Password::reset($validated, function (User $user, string $password): void {
                 $user->password = $password;
+
+                // Pemulihan lewat email adalah pilihan pemilik akun sendiri: password sementara tidak lagi berlaku.
+                if (array_key_exists('must_change_password', $user->getAttributes())) {
+                    $user->must_change_password = false;
+                }
+
                 $user->save();
                 $user->tokens()->delete();
 

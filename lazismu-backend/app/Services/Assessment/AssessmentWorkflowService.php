@@ -87,6 +87,17 @@ class AssessmentWorkflowService extends AssessmentServiceSupport
                 $this->aggregateQuestionBankScores($actor, $assessment, $questionSnapshots, $answers);
             }
 
+            $assessment->loadMissing('assessmentType:id,code');
+
+            if (
+                in_array($assessment->assessmentType?->code, AssessmentPromotionService::PROMOTION_TYPES, true)
+                && trim((string) $assessment->promotionDetail()->value('proposed_position')) === ''
+            ) {
+                throw ValidationException::withMessages([
+                    'proposed_position' => 'Jabatan tujuan wajib diisi sebelum pengajuan Promosi dikirim.',
+                ]);
+            }
+
             $this->transition(
                 $assessment,
                 $actor,
@@ -94,7 +105,7 @@ class AssessmentWorkflowService extends AssessmentServiceSupport
                 'SUBMIT',
                 'Asesmen diajukan untuk proses review Kepala Divisi.',
                 'SUBMIT',
-                ['submitted_at' => now()],
+                ['submitted_at' => now(), 'final_result' => null],
             );
 
             $this->transition(
@@ -293,6 +304,15 @@ class AssessmentWorkflowService extends AssessmentServiceSupport
                 $description,
                 $data['action'],
             );
+
+            if ($role === 'manager') {
+                // Keputusan Manager hanya keputusan asesmen; jabatan/status karyawan tidak diubah.
+                $assessment->forceFill(['final_result' => [
+                    'APPROVE' => 'Disetujui',
+                    'REVISION' => 'Perlu Revisi',
+                    'REJECT' => 'Ditolak',
+                ][$data['action']]])->save();
+            }
 
             if ($data['action'] === 'REVISION') {
                 $this->notifyRole(

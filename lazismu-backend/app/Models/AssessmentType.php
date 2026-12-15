@@ -13,6 +13,7 @@ class AssessmentType extends Model
         'REKRUTMEN',
         'STUDI_KONTRAK',
         'PROMOSI_KADIV',
+        'PROMOSI_MANAGER',
     ];
 
     public const UPDATED_AT = null;

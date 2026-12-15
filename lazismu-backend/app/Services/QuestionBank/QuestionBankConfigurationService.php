@@ -32,6 +32,19 @@ class QuestionBankConfigurationService
 
         return QuestionBankConfiguration::query()
             ->with('assessmentType:id,code,name')
+            // Ringkasan isi per versi untuk riwayat penerbitan (tanpa perubahan skema).
+            ->withCount([
+                'items',
+                'items as score_items_count' => fn ($query) => $query->whereHas(
+                    'questionVersion',
+                    fn ($version) => $version->where('response_type', 'SCORE'),
+                ),
+                'items as text_items_count' => fn ($query) => $query->whereHas(
+                    'questionVersion',
+                    fn ($version) => $version->where('response_type', 'TEXT'),
+                ),
+            ])
+            ->withCount(['items as indicators_count' => fn ($query) => $query->select(DB::raw('count(distinct indicator_id)'))])
             ->where('assessment_type_id', $assessmentTypeId)
             ->orderByDesc('version_number')
             ->orderByDesc('id')
@@ -297,6 +310,81 @@ class QuestionBankConfigurationService
                     $oldData,
                     $this->configurationAuditData($configuration),
                 );
+
+                return $this->configurationWithItems($configurationId);
+            },
+        ));
+    }
+
+    /**
+     * Mengaktifkan kembali versi formulir lama (SUPERSEDED) sebagai formulir yang digunakan untuk asesmen
+     * BARU. Versi yang sedang aktif menjadi SUPERSEDED. Asesmen yang sudah dibuat tidak berubah karena
+     * memakai snapshot pertanyaannya sendiri. Tanpa perubahan skema: indeks unik status PUBLISHED per
+     * jenis asesmen tetap menjamin hanya ada satu formulir aktif.
+     */
+    public function activate(User $actor, int $configurationId): QuestionBankConfiguration
+    {
+        $actor = $this->authorizeSda($actor);
+        $assessmentTypeId = $this->configurationTypeId($configurationId);
+
+        return $this->withUniqueConflictHandling(fn (): QuestionBankConfiguration => DeadlockRetry::transaction(
+            function () use ($actor, $configurationId, $assessmentTypeId): QuestionBankConfiguration {
+                AssessmentType::query()->lockForUpdate()->findOrFail($assessmentTypeId);
+
+                $configurations = QuestionBankConfiguration::query()
+                    ->where('assessment_type_id', $assessmentTypeId)
+                    ->where(function ($query) use ($configurationId): void {
+                        $query->where('id', $configurationId)
+                            ->orWhere('status', QuestionBankConfiguration::STATUS_PUBLISHED);
+                    })
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                $configuration = $configurations->first(
+                    fn (QuestionBankConfiguration $item): bool => (int) $item->id === $configurationId,
+                );
+
+                if ($configuration === null) {
+                    throw new ConflictHttpException('Konfigurasi berubah; muat ulang lalu coba lagi.');
+                }
+
+                if ($configuration->status === QuestionBankConfiguration::STATUS_PUBLISHED) {
+                    throw new ConflictHttpException('Formulir ini sudah menjadi formulir yang digunakan.');
+                }
+
+                if ($configuration->status !== QuestionBankConfiguration::STATUS_SUPERSEDED) {
+                    throw new ConflictHttpException('Hanya versi formulir lama yang pernah diterbitkan yang dapat diaktifkan kembali. Draf harus diterbitkan.');
+                }
+
+                $itemSnapshot = $configuration->items()->orderBy('id')->get();
+                $activeIndicatorIds = Indicator::query()
+                    ->where('assessment_type_id', $assessmentTypeId)
+                    ->where('is_active', true)
+                    ->pluck('id')
+                    ->all();
+                $indicators = $this->lockIndicators(array_merge(
+                    $activeIndicatorIds,
+                    $itemSnapshot->pluck('indicator_id')->all(),
+                ));
+                $questions = $this->lockQuestions($itemSnapshot->pluck('question_id')->all());
+                $items = $configuration->items()->orderBy('id')->lockForUpdate()->get();
+                $versions = $this->loadVersions($items->pluck('question_version_id')->all());
+
+                // Validasi ulang seperti saat menerbitkan (mis. pertanyaan yang kini diarsipkan menolak aktivasi).
+                $this->publicationValidator->validate($assessmentTypeId, $items, $indicators, $questions, $versions);
+
+                foreach ($configurations->where('status', QuestionBankConfiguration::STATUS_PUBLISHED) as $current) {
+                    $oldData = $this->configurationAuditData($current);
+                    $current->status = QuestionBankConfiguration::STATUS_SUPERSEDED;
+                    $current->save();
+                    $this->writeAudit($actor, 'CONFIGURATION_SUPERSEDE', 'question_bank_configurations', (int) $current->id, $oldData, $this->configurationAuditData($current));
+                }
+
+                $oldData = $this->configurationAuditData($configuration);
+                $configuration->status = QuestionBankConfiguration::STATUS_PUBLISHED;
+                $configuration->published_at = now();
+                $configuration->save();
+                $this->writeAudit($actor, 'CONFIGURATION_ACTIVATE', 'question_bank_configurations', (int) $configuration->id, $oldData, $this->configurationAuditData($configuration));
 
                 return $this->configurationWithItems($configurationId);
             },

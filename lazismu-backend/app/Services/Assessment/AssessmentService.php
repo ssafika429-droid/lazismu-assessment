@@ -18,7 +18,11 @@ use App\Models\QuestionBankConfigurationItem;
 use App\Models\QuestionVersion;
 use App\Models\User;
 use App\Services\QuestionBank\QuestionBankPublicationValidator;
+use App\Support\AssessmentParticipantScope;
+use App\Models\AssessmentFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -138,7 +142,18 @@ class AssessmentService extends AssessmentServiceSupport
                 ]);
             }
 
-            Employee::query()->findOrFail($data['employee_id']);
+            $employee = Employee::query()->findOrFail($data['employee_id']);
+
+            if (! AssessmentParticipantScope::isEligible((string) $type->code, $employee->status)) {
+                throw ValidationException::withMessages([
+                    'employee_id' => sprintf(
+                        'Karyawan berstatus "%s" tidak termasuk cakupan penilaian %s. Cakupan ini hanya untuk status: %s.',
+                        (string) $employee->status,
+                        (string) $type->name,
+                        implode(', ', AssessmentParticipantScope::statusesFor((string) $type->code)),
+                    ),
+                ]);
+            }
 
             $indicatorDefinitions = $indicators
                 ->filter(fn (Indicator $indicator): bool => (int) $indicator->assessment_type_id === (int) $type->id
@@ -292,6 +307,38 @@ class AssessmentService extends AssessmentServiceSupport
     /**
      * @param  array<string, mixed>  $attributes
      */
+    /**
+     * Bagian G: Catatan Kesimpulan & Rekomendasi SDA (uraian bebas).
+     * Hanya SDA, hanya saat asesmen DRAFT atau PERLU_REVISI. Teks kosong disimpan sebagai null.
+     * Perubahan dicatat di audit_logs (hanya jika isinya benar-benar berubah).
+     */
+    public function saveConclusion(User $actor, int $assessmentId, ?string $conclusion): Assessment
+    {
+        $normalized = $conclusion === null ? null : trim($conclusion);
+        if ($normalized === '') {
+            $normalized = null;
+        }
+
+        return DB::transaction(function () use ($actor, $assessmentId, $normalized): Assessment {
+            $assessment = $this->lockAssessment($assessmentId);
+            $this->authorizeSdaEdit($actor, $assessment);
+
+            $oldConclusion = $assessment->sda_conclusion;
+            $assessment->forceFill(['sda_conclusion' => $normalized])->save();
+
+            $this->writeFieldAudit(
+                $actor,
+                'SDA_CONCLUSION_UPDATE',
+                'assessments',
+                (int) $assessment->id,
+                ['sda_conclusion' => $oldConclusion],
+                ['sda_conclusion' => $normalized],
+            );
+
+            return $assessment;
+        });
+    }
+
     public function saveInterview(User $actor, int $assessmentId, array $attributes): AssessmentInterview
     {
         $fields = [
@@ -375,6 +422,73 @@ class AssessmentService extends AssessmentServiceSupport
 
             return $tests;
         });
+    }
+
+    /**
+     * Alasan penghapusan ditolak, atau null bila asesmen aman dihapus. Hanya DRAFT yang belum pernah
+     * dikirim (tanpa review, tanpa riwayat selain pembuatan) yang boleh dihapus; selebihnya adalah
+     * bagian dari riwayat dan harus dipertahankan.
+     */
+    public function deletionBlockReason(Assessment $assessment): ?string
+    {
+        return $assessment->deleteBlockReason()
+            ?? ($assessment->histories()->where('action', '!=', 'CREATE')->exists()
+                ? 'Asesmen ini sudah pernah dikirim sebelumnya sehingga riwayatnya harus dipertahankan dan tidak dapat dihapus.'
+                : null);
+    }
+
+    /**
+     * Menghapus permanen asesmen DRAFT yang belum pernah dikirim beserta isinya (jawaban, snapshot,
+     * nilai, absensi, dokumen). Dicatat di audit_logs. Tanpa perubahan skema database.
+     *
+     * @return array<string, mixed>
+     */
+    public function deleteDraft(User $actor, int $assessmentId): array
+    {
+        $this->authorizeRole($actor, 'sda');
+        $paths = [];
+
+        $summary = DB::transaction(function () use ($actor, $assessmentId, &$paths): array {
+            $assessment = $this->lockAssessment($assessmentId);
+
+            if ($reason = $this->deletionBlockReason($assessment)) {
+                throw new ConflictHttpException($reason);
+            }
+
+            $summary = [
+                'assessment_code' => $assessment->assessment_code,
+                'employee_id' => $assessment->employee_id,
+                'assessment_type_id' => $assessment->assessment_type_id,
+                'status' => $assessment->status,
+            ];
+            $paths = AssessmentFile::query()->where('assessment_id', $assessment->id)->pluck('file_path')->all();
+
+            DB::table('assessment_answers')->whereIn(
+                'snapshot_id',
+                DB::table('assessment_question_snapshots')->where('assessment_id', $assessment->id)->select('id'),
+            )->delete();
+            DB::table('assessment_question_snapshots')->where('assessment_id', $assessment->id)->delete();
+            DB::table('assessment_histories')->where('assessment_id', $assessment->id)->delete();
+            $assessment->delete();
+
+            $this->writeAudit($actor, 'assessment.draft_deleted', 'assessments', $assessmentId, $summary, null);
+
+            return $summary;
+        });
+
+        foreach ($paths as $path) {
+            try {
+                Storage::disk(AssessmentFileService::DISK)->delete((string) $path);
+            } catch (\Throwable $exception) {
+                Log::warning('Dokumen asesmen yang dihapus belum terhapus dari penyimpanan.', [
+                    'assessment_id' => $assessmentId,
+                    'path' => $path,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $summary;
     }
 
     protected function generateAssessmentCode(): string

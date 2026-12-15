@@ -114,6 +114,18 @@ class QuestionBankQuestionController extends Controller
         ]);
     }
 
+    public function destroy(
+        Request $request,
+        Question $question,
+        QuestionBankQuestionService $service,
+    ): JsonResponse {
+        $service->deleteQuestion($this->actor($request), (int) $question->id);
+
+        return response()->json([
+            'message' => 'Pertanyaan berhasil dihapus permanen.',
+        ]);
+    }
+
     public function restore(
         Request $request,
         Question $question,

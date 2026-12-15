@@ -6,7 +6,11 @@ import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
 import { assessmentService } from "../../services/api";
 import useApiList, { normalizeAssessmentRecord } from "../../services/useApiList";
+import DeleteDraftAction from "../../components/DeleteDraftAction";
 import PaginationControls from "../../components/PaginationControls";
+import AutoParticipantsPanel from "../../components/AutoParticipantsPanel";
+import FormulirStatusBanner from "../../components/FormulirStatusBanner";
+import Alert from "../../components/Alert";
 
 export default function PenilaianRekrutmen() {
   const navigate = useNavigate();
@@ -24,7 +28,7 @@ export default function PenilaianRekrutmen() {
   const [kategoriAsesmen, setKategoriAsesmen] = useState("recruitment");
   const [previewCandidates] = useState([]);
   const [actionError, setActionError] = useState("");
-  const { data: asesmenList, pagination, isLoading, error: errorMessage } = useApiList(
+  const { data: asesmenList, pagination, isLoading, error: errorMessage, reload } = useApiList(
     assessmentService.list,
     {
       assessment_type: "REKRUTMEN",
@@ -35,6 +39,11 @@ export default function PenilaianRekrutmen() {
     },
     normalizeAssessmentRecord,
   );
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const handleDraftDeleted = (text) => {
+    setDeleteNotice(text);
+    reload();
+  };
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -270,18 +279,23 @@ export default function PenilaianRekrutmen() {
             
             <div className="recruitment-page-heading" style={{ backgroundColor: "white", borderRadius: "12px", padding: "20px 24px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px", width: "100%", boxSizing: "border-box" }}>
               <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Penilaian Rekrutmen Calon Karyawan</h2>
+                <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: "999px", backgroundColor: "#fc6c0d", color: "white", fontSize: "11px", fontWeight: 800, marginBottom: "6px" }}>Objek: Rekrutmen</span>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Penilaian SDA Rekrutmen</h2>
                 <p style={{ margin: 0, color: "#64748b", fontSize: "11px" }}>Evaluasi calon amil baru berdasarkan hasil tes psikotes, AIK, wawancara mendalam, dan observasi.</p>
               </div>
               <div className="recruitment-page-actions" style={{ display: "flex", gap: "8px" }}>
                 <button onClick={() => setModalStep(1)} style={{ backgroundColor: "#16a34a", color: "white", border: "none", padding: "9px 14px", borderRadius: "10px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                   📊 Upload Excel
                 </button>
-                <button onClick={() => navigate("/penilaian")} style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "9px 16px", borderRadius: "10px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
+                <button onClick={() => navigate("/penilaian", { state: { assessmentType: "REKRUTMEN", from: "/rekrutmen" } })} style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "9px 16px", borderRadius: "10px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", display: "flex", alignItems: "center", gap: "6px" }}>
                   <span>+</span> Input Penilaian Baru
                 </button>
               </div>
             </div>
+
+            <FormulirStatusBanner assessmentTypeCode="REKRUTMEN" />
+
+            <AutoParticipantsPanel assessmentTypeCode="REKRUTMEN" />
 
             {/* FILTER SEARCH & STATUS (DISESUAIKAN SEPERTI HALAMAN DATA KARYAWAN) */}
             <div className="recruitment-filter-panel" style={{ backgroundColor: "white", borderRadius: "12px", padding: "14px 20px", border: "1px solid #e2e8f0", marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", width: "100%", boxSizing: "border-box", position: "relative", zIndex: 50, overflow: "visible" }}>
@@ -328,8 +342,9 @@ export default function PenilaianRekrutmen() {
               </div>
             </div>
 
-            {errorMessage && <p role="alert" style={{ color: "#b91c1c" }}>{errorMessage}</p>}
-            {actionError && <p role="alert" style={{ color: "#b91c1c" }}>{actionError}</p>}
+            {errorMessage && <Alert variant="error">{errorMessage}</Alert>}
+            {actionError && <Alert variant="error">{actionError}</Alert>}
+            {deleteNotice && <Alert variant="success" onClose={() => {}}>{deleteNotice}</Alert>}
             {isLoading && <p role="status">Memuat penilaian...</p>}
             <div className="recruitment-desktop-table" style={{ backgroundColor: "white", borderRadius: "12px", border: "1px solid #e2e8f0", overflow: "hidden", width: "100%", boxSizing: "border-box" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "11px" }}>
@@ -373,9 +388,10 @@ export default function PenilaianRekrutmen() {
                           <button onClick={() => navigate("/detail-asesmen", { state: { amil: item, menu: "rekrutmen" } })} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "5px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#334155" }}>
                             Detail
                           </button>
-                          <button onClick={() => navigate("/penilaian", { state: { amil: item } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "5px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
+                          <button onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: "REKRUTMEN", from: "/rekrutmen" } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "5px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
                             Edit
                           </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
                         </div>
                       </td>
                     </tr>
@@ -386,7 +402,7 @@ export default function PenilaianRekrutmen() {
 
             <div className="recruitment-mobile-cards">
               {isLoading && <p role="status">Memuat data...</p>}
-              {!isLoading && errorMessage && <p role="alert">{errorMessage}</p>}
+              {!isLoading && errorMessage && <Alert variant="error">{errorMessage}</Alert>}
               {!isLoading && !errorMessage && filteredData.length === 0 && (
                 <p style={{ margin: 0, padding: "20px", textAlign: "center", color: "#64748b", backgroundColor: "white", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
                   Belum ada data penilaian.
@@ -436,9 +452,10 @@ export default function PenilaianRekrutmen() {
                     <button type="button" onClick={() => navigate("/detail-asesmen", { state: { amil: item, menu: "rekrutmen" } })} aria-label={`Detail asesmen ${item.id}`} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "8px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#334155" }}>
                       Detail
                     </button>
-                    <button type="button" onClick={() => navigate("/penilaian", { state: { amil: item } })} aria-label={`Edit asesmen ${item.id}`} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "8px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
+                    <button type="button" onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: "REKRUTMEN", from: "/rekrutmen" } })} aria-label={`Edit asesmen ${item.id}`} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "8px 12px", borderRadius: "8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
                       Edit
                     </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
                   </div>
                 </article>
               ))}
@@ -665,4 +682,4 @@ export default function PenilaianRekrutmen() {
       </div>
     </>
   );
-}
+}

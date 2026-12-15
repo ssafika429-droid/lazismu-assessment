@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test && vitest run src/components/alert.test.jsx src/pages/alertValidation.test.jsx src/pages/alertLogin.test.jsx src/pages/alertConfirm.test.jsx src/pages/alertPolish.test.jsx src/components/deleteDraftAction.test.jsx src/pages/dashboardPages.test.jsx src/pages/sdaParticipantsAndQuestionBank.test.jsx src/pages/employeeStatusOptions.test.jsx src/pages/kelolaAsesmen.test.jsx src/pages/attendanceSection.test.jsx src/pages/sdaConclusion.test.jsx src/pages/uatAssessmentFlow.test.jsx src/pages/tahap4Decisions.test.jsx src/pages/assessmentFiles.test.jsx src/pages/questionnaireValidation.test.jsx src/pages/editRevisi.test.jsx src/hooks/usePublishedQuestionBank.test.jsx src/pages/kelolaAsesmenObjek.test.jsx src/pages/kelolaAkun.test.jsx src/layouts/navbarHeader.test.jsx --environment jsdom",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -15,10 +16,11 @@
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",
     "react-router-dom": "^7.18.4",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
@@ -26,6 +28,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
-    "vite": "^8.3.4"
+    "jsdom": "^27.4.0",
+    "vite": "^8.3.4",
+    "vitest": "^5.1.2"
   }
 }

@@ -5,6 +5,7 @@ import {
   passwordService,
   requestCsrfCookie,
 } from "../../services/api";
+import Alert from "../../components/Alert";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -115,17 +116,7 @@ export default function ResetPassword() {
 
         {success ? (
           <div>
-            <p
-              role="status"
-              style={{
-                fontSize: "12px",
-                color: "#166534",
-                margin: "12px 0 24px",
-                textAlign: "center",
-              }}
-            >
-              Password berhasil diperbarui.
-            </p>
+            <Alert variant="success">Password berhasil diperbarui.</Alert>
             <button
               type="button"
               onClick={() => navigate("/login", { replace: true })}
@@ -136,17 +127,7 @@ export default function ResetPassword() {
           </div>
         ) : !hasResetDetails ? (
           <div>
-            <p
-              role="alert"
-              style={{
-                fontSize: "12px",
-                color: "#b91c1c",
-                margin: "12px 0 24px",
-                textAlign: "center",
-              }}
-            >
-              Tautan reset tidak lengkap atau tidak valid.
-            </p>
+            <Alert variant="error">Tautan reset tidak lengkap atau tidak valid.</Alert>
             <div style={{ display: "flex", justifyContent: "center", gap: "16px" }}>
               <button
                 type="button"
@@ -182,12 +163,7 @@ export default function ResetPassword() {
               style={{ display: "flex", flexDirection: "column", gap: "16px" }}
             >
               {errorMessage && (
-                <p
-                  role="alert"
-                  style={{ margin: 0, fontSize: "12px", color: "#b91c1c" }}
-                >
-                  {errorMessage}
-                </p>
+                <Alert variant="error">{errorMessage}</Alert>
               )}
 
               <div>

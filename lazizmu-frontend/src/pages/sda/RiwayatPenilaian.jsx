@@ -7,6 +7,7 @@ import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
 
 export default function RiwayatPenilaian() {
   const navigate = useNavigate();
@@ -157,7 +158,7 @@ export default function RiwayatPenilaian() {
           {/* CONTAINER KONTEN UTAMA */}
           <div className="history-page-content" style={{ padding: "20px", width: "100%", boxSizing: "border-box" }}>
             {riwayatDataLoading && <p role="status">Memuat riwayat penilaian...</p>}
-            {riwayatDataError && <p role="alert" style={{ color: "#b91c1c" }}>{riwayatDataError}</p>}
+            {riwayatDataError && <Alert variant="error">{riwayatDataError}</Alert>}
             
             {/* HEADER BANNER CARD */}
             <div className="history-header" style={{ backgroundColor: "white", borderRadius: "10px", padding: "20px 24px", border: "1px solid #e2e8f0", marginBottom: "16px", display: "flex", alignItems: "center", gap: "20px" }}>
@@ -209,8 +210,9 @@ export default function RiwayatPenilaian() {
                     <th style={{ padding: "10px 14px" }}>NAMA AMIL</th>
                     <th style={{ padding: "10px 14px" }}>JENIS ASESMEN</th>
                     <th style={{ padding: "10px 14px" }}>TANGGAL BERKAS</th>
-                    <th style={{ padding: "10px 14px" }}>SKOR KUMULATIF</th>
+                    <th style={{ padding: "10px 14px" }}>SKOR RESMI</th>
                     <th style={{ padding: "10px 14px" }}>STATUS ALUR</th>
+                    <th style={{ padding: "10px 14px" }}>HASIL AKHIR</th>
                     <th style={{ padding: "10px 14px", textAlign: "center" }}>DETAIL</th>
                   </tr>
                 </thead>
@@ -219,7 +221,7 @@ export default function RiwayatPenilaian() {
                     const badge = getStatusBadge(item.status);
                     return (
                       <tr key={index} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ padding: "12px 14px", fontWeight: "bold", color: "#c2410c", whiteSpace: "nowrap" }}>{item.id}</td>
+                        <td style={{ padding: "12px 14px", fontWeight: "bold", color: "#c2410c", whiteSpace: "nowrap" }}>{item.assessmentCode || item.id}</td>
                         <td style={{ padding: "12px 14px" }}>
                           <div style={{ fontWeight: "bold", color: "#0f172a" }}>{item.nama}</div>
                           <div style={{ fontSize: "9px", color: "#64748b" }}>{item.uniqueId}</div>
@@ -236,6 +238,7 @@ export default function RiwayatPenilaian() {
                             ● {item.status}
                           </span>
                         </td>
+                        <td style={{ padding: "12px 14px", color: "#334155", whiteSpace: "nowrap" }}>{item.hasilAkhir || "—"}</td>
                         <td style={{ padding: "12px 14px", textAlign: "center" }}>
                           <button 
                             onClick={() => navigate("/detail-asesmen", { state: { amil: item } })}

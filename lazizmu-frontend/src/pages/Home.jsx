@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import fotoGedung from "../assets/zakat-central.jpg";
 import logoHome from "../assets/logo-home.png";
 import { useAuth } from "../auth/auth";
+import Alert from "../components/Alert";
 import { getApiErrorMessage } from "../services/api";
 
 export default function Home() {
@@ -315,16 +316,9 @@ export default function Home() {
           </p>
 
           <form className="home-login-form" onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            {location.state?.message && (
-              <p className="home-feedback" role="status" style={{ margin: 0, color: "#166534", fontSize: "12px" }}>
-                {location.state.message}
-              </p>
-            )}
-            {errorMessage && (
-              <p className="home-feedback" role="alert" style={{ margin: 0, color: "#b91c1c", fontSize: "12px" }}>
-                {errorMessage}
-              </p>
-            )}
+            {location.state?.message && <Alert variant="success">{location.state.message}</Alert>}
+            {location.state?.warning && <Alert variant="warning">{location.state.warning}</Alert>}
+            {errorMessage && <Alert variant="error" focusOnShow>{errorMessage}</Alert>}
             <div>
               <label style={{ fontSize: "11px", fontWeight: "bold", color: "#475569", display: "block", marginBottom: "6px" }}>
                 EMAIL / USERNAME

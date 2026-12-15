@@ -61,7 +61,7 @@ class IndicatorApiTest extends TestCase
     public function test_indicator_type_filter_rejects_unknown_assessment_type(): void
     {
         $this->actingAs($this->createActor(), 'sanctum')
-            ->getJson('/api/indicators?assessment_type=PROMOSI_MANAGER')
+            ->getJson('/api/indicators?assessment_type=PROMOSI_DIREKTUR')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('assessment_type');
     }

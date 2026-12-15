@@ -32,6 +32,7 @@ export function validateAssessmentForm({
   scores,
   requireDatabaseId = true,
   requireScores = true,
+  attendanceRequired = true,
 }) {
   const numericEmployeeId = Number(employeeId);
 
@@ -56,7 +57,16 @@ export function validateAssessmentForm({
     attendance.absent,
   ];
 
+  // Rekrutmen: absensi tidak wajib. Bila tidak ada yang diisi, bagian ini dilewati;
+  // bila sebagian diisi, aturan absensi tetap berlaku agar data tidak setengah-setengah.
+  const attendanceUntouched = attendanceCounts.every(
+    (value) => value === "" || value == null,
+  );
+
+  const skipAttendance = !attendanceRequired && attendanceUntouched;
+
   if (
+    !skipAttendance &&
     attendanceCounts.some(
       (value) =>
         value === "" ||
@@ -68,11 +78,12 @@ export function validateAssessmentForm({
     return "Data absensi harus berupa bilangan bulat nol atau lebih.";
   }
 
-  if (Number(attendance.workDays) === 0) {
+  if (!skipAttendance && Number(attendance.workDays) === 0) {
     return "Jumlah hari kerja harus lebih dari nol.";
   }
 
   if (
+    !skipAttendance &&
     attendanceCounts
       .slice(1)
       .reduce((sum, value) => sum + Number(value), 0) >

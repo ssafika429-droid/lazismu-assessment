@@ -33,6 +33,7 @@ class User extends Authenticatable
             'division_id' => 'integer',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
             'last_login_at' => 'datetime',
         ];
     }
@@ -50,6 +51,14 @@ class User extends Authenticatable
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class, 'division_id');
+    }
+
+    /**
+     * Identitas pegawai/kandidat yang menjadi pemilik akun (users.employee_id, UNIQUE).
+     */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'employee_id');
     }
 
     public function employeesCreated(): HasMany

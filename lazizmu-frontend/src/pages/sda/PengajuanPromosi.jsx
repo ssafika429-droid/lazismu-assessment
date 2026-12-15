@@ -6,6 +6,7 @@ import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import PaginationControls from "../../components/PaginationControls";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function PengajuanPromosi() {
   const navigate = useNavigate();
@@ -56,7 +57,7 @@ export default function PengajuanPromosi() {
           {/* CONTAINER KONTEN UTAMA FULL WIDTH */}
           <div style={{ padding: "24px 32px", width: "100%", boxSizing: "border-box" }}>
             {dataPromosiLoading && <p role="status">Memuat pengajuan promosi...</p>}
-            {dataPromosiError && <p role="alert" style={{ color: "#b91c1c" }}>{dataPromosiError}</p>}
+            {dataPromosiError && <Alert variant="error">{dataPromosiError}</Alert>}
             
            {/* HEADER BANNER */}
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "20px 24px", border: "1px solid #e2e8f0", marginBottom: "16px", display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", boxSizing: "border-box" }}>

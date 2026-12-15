@@ -7,6 +7,20 @@ import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
 import PaginationControls from "../../components/PaginationControls";
+import Alert from "../../components/Alert";
+
+// Halaman ini membaca idAsesmen dan statusType; keduanya diturunkan dari data asesmen dari server.
+function normalizeRiwayatKadiv(record) {
+  const row = normalizeAssessmentRecord(record);
+  const statusType = ["DISETUJUI", "SELESAI"].includes(row.status)
+    ? "disetujui"
+    : row.status === "PERLU_REVISI"
+      ? "revisi"
+      : row.status === "REVIEW_MANAGER"
+        ? "manager"
+        : "lainnya";
+  return { ...row, idAsesmen: row.assessmentCode || row.id, statusType };
+}
 
 export default function RiwayatReview() {
   const navigate = useNavigate();
@@ -22,7 +36,7 @@ export default function RiwayatReview() {
   } = useApiList(
     assessmentService.list,
     { search: search.trim() || undefined, page, per_page: 15 },
-    normalizeAssessmentRecord,
+    normalizeRiwayatKadiv,
   );
 
   return (
@@ -59,7 +73,7 @@ export default function RiwayatReview() {
 
           <div style={{ padding: "20px 24px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "16px" }}>
             {dataRiwayatLoading && <p role="status">Memuat riwayat review...</p>}
-            {dataRiwayatError && <p role="alert" style={{ color: "#b91c1c" }}>{dataRiwayatError}</p>}
+            {dataRiwayatError && <Alert variant="error">{dataRiwayatError}</Alert>}
             
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0" }}>
               <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Riwayat &amp; Arsip Review Kadiv</h2>
@@ -101,8 +115,9 @@ export default function RiwayatReview() {
                       <th style={{ padding: "10px 10px" }}>Nama Amil</th>
                       <th style={{ padding: "10px 10px" }}>Jenis Asesmen</th>
                       <th style={{ padding: "10px 10px" }}>Tanggal Berkas</th>
-                      <th style={{ padding: "10px 10px" }}>Skor Kumulatif</th>
+                      <th style={{ padding: "10px 10px" }}>Skor Resmi</th>
                       <th style={{ padding: "10px 10px" }}>Status Alur</th>
+                      <th style={{ padding: "10px 10px" }}>Hasil Akhir</th>
                       <th style={{ padding: "10px 10px", textAlign: "right" }}>Detail</th>
                     </tr>
                   </thead>
@@ -137,12 +152,18 @@ export default function RiwayatReview() {
                               ● Disetujui
                             </span>
                           )}
+                          {item.statusType === "lainnya" && (
+                            <span style={{ backgroundColor: "#f8fafc", color: "#475569", border: "1px solid #e2e8f0", padding: "3px 8px", borderRadius: "12px", fontSize: "9px", fontWeight: "bold", whiteSpace: "nowrap" }}>
+                              ● {item.status}
+                            </span>
+                          )}
                           {item.statusType === "revisi" && (
                             <span style={{ backgroundColor: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", padding: "3px 8px", borderRadius: "12px", fontSize: "9px", fontWeight: "bold", whiteSpace: "nowrap", display: "inline-block" }}>
                               ● Perlu Revisi
                             </span>
                           )}
                         </td>
+                        <td style={{ padding: "12px 10px", color: "#334155", whiteSpace: "nowrap" }}>{item.hasilAkhir || "—"}</td>
                         <td style={{ padding: "12px 10px", textAlign: "right" }}>
                           <button 
                             onClick={() => {
@@ -173,4 +194,4 @@ export default function RiwayatReview() {
       </div>
     </>
   );
-}
+}

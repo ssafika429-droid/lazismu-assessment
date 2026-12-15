@@ -10,7 +10,13 @@ import {
   assessmentService,
   getQuestionBankErrorMessage,
 } from "../services/api";
+import {
+  buildUnansweredMessage,
+  findUnansweredRequired,
+} from "../services/questionnaireValidation";
+import PenilaianSections from "./PenilaianSections";
 import "../styles/questionnaire.css";
+import Alert from "./Alert";
 
 const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnairePanel(
   {
@@ -18,6 +24,7 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
     status,
     readOnly = false,
     onModeChange,
+    layout = "default",
   },
   ref,
 ) {
@@ -28,6 +35,8 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
   const [isLoading, setIsLoading] = useState(Boolean(assessmentId));
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  // Pertanyaan wajib yang belum dijawab setelah validasi; dipakai untuk tautan dan penanda merah.
+  const [unansweredItems, setUnansweredItems] = useState([]);
   const [savedMessage, setSavedMessage] = useState("");
 
   const questionnaireRef = useRef(null);
@@ -130,7 +139,18 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
     setAnswers(nextAnswers);
     setDirtyIds(nextDirtyIds);
     setSavedMessage("");
+    setErrorMessage("");
+    setUnansweredItems((items) => items.filter((item) => String(item.id) !== String(key)));
   };
+
+  const invalidIds = new Set(unansweredItems.map((item) => String(item.id)));
+  const focusQuestion = (id) => {
+    const target = document.querySelector(`[data-question-id="${id}"]`);
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    target.querySelector("input, textarea, button")?.focus?.({ preventScroll: true });
+  };
+  const unansweredAlertItems = unansweredItems.map((item) => ({ label: item.label, onClick: () => focusQuestion(item.id) }));
 
   const saveAnswers = useCallback(async ({ validateRequired = false } = {}) => {
     let currentQuestionnaire = questionnaireRef.current;
@@ -147,16 +167,16 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
     const requiredQuestions = currentQuestionnaire.questions.filter(
       (question) => question.required,
     );
-    const unansweredRequired = requiredQuestions.some((question) => {
-      const value = currentAnswers[String(question.snapshot_id)];
-      const answer = question.response_type === "SCORE"
-        ? value?.score
-        : value?.text;
-      return answer == null || String(answer).trim() === "";
-    });
+    const unansweredList = findUnansweredRequired(requiredQuestions, currentAnswers);
+    const unansweredRequired = unansweredList.length > 0;
 
+    if (!unansweredRequired) setUnansweredItems([]);
     if (validateRequired && unansweredRequired) {
-      const message = "Lengkapi semua pertanyaan wajib sebelum mengirim asesmen.";
+      const message = buildUnansweredMessage(unansweredList);
+      setUnansweredItems(unansweredList.map((question) => ({
+        id: question.snapshot_id,
+        label: String(question.prompt ?? "").trim() || `Pertanyaan #${question.snapshot_id}`,
+      })));
       setErrorMessage(message);
       throw new Error(message);
     }
@@ -211,12 +231,6 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
           };
     });
 
-    if (validateRequired && answerPayload.length === 0 && unansweredRequired) {
-      const message = "Lengkapi semua pertanyaan wajib sebelum mengirim asesmen.";
-      setErrorMessage(message);
-      throw new Error(message);
-    }
-
     setIsSaving(true);
     setErrorMessage("");
 
@@ -253,6 +267,100 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
     !readOnly && ["DRAFT", "PERLU_REVISI"].includes(status);
   const questions = questionnaire?.questions ?? [];
 
+  if (layout === "mockup") {
+    // Tampilan Penilaian SDA (mockup): bagian C per poin dan bagian D uraian, dari snapshot.
+    const pointMap = new Map();
+    questions.filter((question) => question.response_type === "SCORE").forEach((question) => {
+      const key = question.indicator ? `ind-${question.indicator.id}` : "none";
+      if (!pointMap.has(key)) {
+        pointMap.set(key, {
+          key,
+          name: question.indicator?.name ?? "Tanpa poin",
+          weight: question.indicator?.weight ?? null,
+          questions: [],
+        });
+      }
+      pointMap.get(key).questions.push({
+        id: question.snapshot_id,
+        prompt: question.prompt,
+        required: Boolean(question.required),
+        min: question.scale?.min,
+        max: question.scale?.max,
+        value: answers[String(question.snapshot_id)]?.score ?? "",
+      });
+    });
+    const essays = questions.filter((question) => question.response_type !== "SCORE").map((question) => ({
+      id: question.snapshot_id,
+      prompt: question.prompt,
+      required: Boolean(question.required),
+      value: answers[String(question.snapshot_id)]?.text ?? "",
+    }));
+
+    // Galat validasi/simpan tidak lagi menyembunyikan seluruh pertanyaan; hanya
+    // saat memuat atau bila snapshot memang belum ada yang menggantikan tampilan.
+    if (isLoading || !questionnaire || questionnaire.mode !== "QUESTION_BANK") {
+      return (
+        <section className="card form-sec" id="pn-sec-c">
+          {isLoading && <p className="sub" role="status">Memuat snapshot pertanyaan...</p>}
+          {errorMessage && <Alert variant="error" items={unansweredAlertItems}>{errorMessage}</Alert>}
+          {!isLoading && questionnaire?.mode === "LEGACY" && (
+            <p className="sub">Asesmen ini dibuat sebelum formulir terbit dipakai. Penilaian mengikuti alur lama di bawah.</p>
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <>
+      {errorMessage && (
+        <Alert variant="error" items={unansweredAlertItems}>{errorMessage}</Alert>
+      )}
+      <PenilaianSections
+        invalidIds={invalidIds}
+        prefix="pn"
+        points={[...pointMap.values()]}
+        essays={essays}
+        disabled={!canEdit || isSaving}
+        onScore={(id, value) => updateAnswer(id, "SCORE", value)}
+        onText={(id, value) => updateAnswer(id, "TEXT", value)}
+        footer={(
+          <>
+            {canEdit && status === "PERLU_REVISI" && (
+              <div style={{ marginTop: 12 }}>
+                <label className="f" htmlFor="questionnaire-revision-reason">Alasan revisi</label>
+                <textarea
+                  id="questionnaire-revision-reason"
+                  rows={2}
+                  value={revisionReason}
+                  onChange={(event) => {
+                    revisionReasonRef.current = event.target.value;
+                    setRevisionReason(event.target.value);
+                  }}
+                />
+              </div>
+            )}
+            {canEdit && (
+              <div className="spread" style={{ marginTop: 12 }}>
+                <span className="sub" role="status" style={{ margin: 0 }}>
+                  {dirtyIds.size > 0 ? "Ada jawaban yang belum disimpan." : savedMessage}
+                </span>
+                <button
+                  type="button"
+                  className="btn small"
+                  disabled={isSaving || isLoading || dirtyIds.size === 0}
+                  onClick={() => saveAnswers().catch(() => {})}
+                >
+                  {isSaving ? "Menyimpan..." : "Simpan jawaban"}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      />
+      </>
+    );
+  }
+
   return (
     <section className="assessment-questionnaire" aria-labelledby="questionnaire-title">
       <header className="assessment-questionnaire__header">
@@ -271,7 +379,7 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
       </header>
 
       {isLoading && <p className="assessment-questionnaire__status" role="status">Memuat snapshot pertanyaan...</p>}
-      {errorMessage && <p className="assessment-questionnaire__error" role="alert">{errorMessage}</p>}
+      {errorMessage && <Alert variant="error" items={unansweredAlertItems}>{errorMessage}</Alert>}
 
       {!isLoading && questionnaire?.mode === "LEGACY" && (
         <p className="assessment-questionnaire__legacy">
@@ -294,8 +402,9 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
 
                 return (
                   <article
-                    className="assessment-questionnaire__item"
+                    className={invalidIds.has(String(question.snapshot_id)) ? "assessment-questionnaire__item is-invalid" : "assessment-questionnaire__item"}
                     key={question.snapshot_id}
+                    data-question-id={question.snapshot_id}
                   >
                     <div className="assessment-questionnaire__item-heading">
                       <span className="assessment-questionnaire__number">
@@ -318,6 +427,7 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
                         </label>
                         <input
                           id={fieldId}
+                          aria-invalid={invalidIds.has(String(question.snapshot_id)) || undefined}
                           type="number"
                           min={question.scale?.min}
                           max={question.scale?.max}
@@ -335,6 +445,7 @@ const AssessmentQuestionnairePanel = forwardRef(function AssessmentQuestionnaire
                         <label htmlFor={fieldId}>Jawaban uraian</label>
                         <textarea
                           id={fieldId}
+                          aria-invalid={invalidIds.has(String(question.snapshot_id)) || undefined}
                           rows={3}
                           maxLength={65535}
                           value={answer.text ?? ""}

@@ -10,11 +10,13 @@ use App\Http\Resources\Api\EmployeeResource;
 use App\Models\Employee;
 use App\Models\EmployeeStatusHistory;
 use App\Models\User;
+use App\Support\AssessmentParticipantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -78,10 +80,22 @@ class EmployeeController extends Controller
     {
         $filters = $request->validate([
             'search' => ['sometimes', 'string', 'max:100'],
+            'assessment_type' => [
+                'sometimes',
+                'string',
+                Rule::in(array_keys(AssessmentParticipantScope::STATUSES_BY_TYPE)),
+            ],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
 
         $employees = Employee::query()
+            ->when(
+                isset($filters['assessment_type']),
+                fn (Builder $query) => $query->whereIn(
+                    'status',
+                    AssessmentParticipantScope::statusesFor($filters['assessment_type']),
+                ),
+            )
             ->select([
                 'id',
                 'employee_code',

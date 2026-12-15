@@ -71,6 +71,7 @@ class IndicatorController extends Controller
                 'weight',
                 'scale_min',
                 'scale_max',
+                'display_order',
             ]),
         );
 

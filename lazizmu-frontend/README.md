@@ -1,6 +1,6 @@
 # Sistem Penilaian Lazismu — Frontend
 
-Frontend React + Vite terintegrasi dengan backend Laravel di folder `../lazismu-backend`. Kontrak aktual Fase 2–4 ada di [API_CONTRACT_FASE_2_4.md](../lazismu-backend/API_CONTRACT_FASE_2_4.md). Build frontend saja tidak membuktikan koneksi API atau perilaku runtime.
+Frontend React + Vite terintegrasi dengan backend Laravel di folder `../lazismu-backend`. Kontrak aktual Fase 2–4 ada di [API_CONTRACT_FASE_2_4.md](../docs/api/API_CONTRACT_FASE_2_4.md). Build frontend saja tidak membuktikan koneksi API atau perilaku runtime.
 
 ## Menjalankan aplikasi
 
@@ -12,7 +12,7 @@ npm run dev
 
 Isi `VITE_API_BASE_URL` dengan origin backend Laravel, lalu restart Vite. Jangan taruh secret di variabel `VITE_*`; nilainya akan masuk ke bundle browser.
 
-Untuk production, sediakan `VITE_API_BASE_URL` pada environment proses build. Build production sengaja gagal jika nilainya kosong; URL production belum ditentukan di repository dan tidak boleh diganti dengan URL development.
+Untuk production, sediakan `VITE_API_BASE_URL` pada environment proses build. Build production gagal jika nilainya kosong, bukan URL absolut HTTP(S), memakai kredensial URL, atau menunjuk ke host lokal/loopback. URL production belum ditentukan di repository dan tidak boleh diganti dengan URL development.
 
 ## Integrasi API
 

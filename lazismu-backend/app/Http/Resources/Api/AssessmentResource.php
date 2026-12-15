@@ -15,6 +15,7 @@ class AssessmentResource extends JsonResource
         $user = $request->user();
         $user?->loadMissing('role');
         $role = $user?->role?->name;
+        $deleteBlockReason = $this->deleteBlockReason();
 
         return [
             'id' => $this->id,
@@ -65,6 +66,25 @@ class AssessmentResource extends JsonResource
             'total_score' => $this->total_score,
             'average_score' => $this->average_score,
             'score_percentage' => $this->score_percentage,
+            'sda_conclusion' => $this->sda_conclusion,
+            'final_result' => $this->resolvedFinalResult(),
+            'promotion_detail' => $this->whenLoaded('promotionDetail', fn (): ?array => $this->promotionDetail === null ? null : [
+                'current_position' => $this->promotionDetail->current_position,
+                'proposed_position' => $this->promotionDetail->proposed_position,
+                'current_division' => $this->promotionDetail->currentDivision === null ? null : [
+                    'id' => $this->promotionDetail->currentDivision->id,
+                    'name' => $this->promotionDetail->currentDivision->name,
+                ],
+                'proposed_division' => $this->promotionDetail->proposedDivision === null ? null : [
+                    'id' => $this->promotionDetail->proposedDivision->id,
+                    'name' => $this->promotionDetail->proposedDivision->name,
+                ],
+                'recommendation' => $this->promotionDetail->recommendation,
+            ]),
+            'is_deletable' => $role === 'sda' && $deleteBlockReason === null,
+            'delete_block_reason' => $deleteBlockReason,
+            'division_review' => $this->whenLoaded('reviews', fn (): ?array => $this->latestReviewPayload('kadiv')),
+            'manager_decision' => $this->whenLoaded('reviews', fn (): ?array => $this->latestReviewPayload('manager')),
             'created_at' => $this->created_at?->toISOString(),
             'submitted_at' => $this->submitted_at?->toISOString(),
             'completed_at' => $this->completed_at?->toISOString(),
@@ -223,6 +243,27 @@ class AssessmentResource extends JsonResource
                     ],
                 ])->all(),
             ),
+        ];
+    }
+
+    /**
+     * Review terakhir dari peran tertentu (null bila belum ada).
+     *
+     * @return array{decision: string, note: ?string, reviewer_name: ?string, reviewed_at: ?string}|null
+     */
+    private function latestReviewPayload(string $role): ?array
+    {
+        $review = $this->reviews->where('reviewer_role', $role)->last();
+
+        if ($review === null) {
+            return null;
+        }
+
+        return [
+            'decision' => $review->action,
+            'note' => $review->comments,
+            'reviewer_name' => $review->reviewer?->name,
+            'reviewed_at' => $review->reviewed_at?->toISOString(),
         ];
     }
 }

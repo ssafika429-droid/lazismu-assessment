@@ -3,8 +3,35 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Mengganti tiga CHECK Question Bank yang "drift" dengan definisi target.
+ *
+ * Urutan up(): (1) cek tabel/kolom, (2) cek ketiga CHECK dikenal dan ENFORCED,
+ * (3) cek data historis, (4) baru jalankan ALTER. Semua pemeriksaan selesai
+ * sebelum ALTER pertama.
+ *
+ * RISIKO: ALTER TABLE di MySQL adalah DDL (commit implisit, tidak bisa
+ * di-rollback). Ketiga CHECK berada di tiga tabel berbeda sehingga memakai tiga
+ * ALTER terpisah. Jika ALTER ke-2 atau ke-3 gagal (mis. lock timeout, ada baris
+ * yang masuk di antara pemeriksaan dan ALTER, koneksi putus), CHECK yang sudah
+ * diganti TETAP berstatus target, sedangkan sisanya masih definisi lama, dan
+ * migrasi tidak tercatat. Pesan galat menyebut CHECK mana yang sudah/belum
+ * berubah. Memulihkannya cukup menjalankan migrasi lagi: CHECK yang sudah
+ * target dilewati (idempoten). Jangan menjalankan down() untuk memulihkan.
+ *
+ * Introducer charset pada literal ('SCORE', 'TEXT') ikut tersimpan di metadata
+ * server sesuai charset klien saat DDL dimuat (mis. _cp850 dari mysql.exe di
+ * konsol Windows). Literal ASCII itu bermakna sama di semua charset yang
+ * kompatibel-ASCII, jadi hanya charset pada daftar putih di bawah yang diterima.
+ */
 return new class extends Migration
 {
+    /** Charset kompatibel-ASCII yang diterima sebagai introducer literal SCORE/TEXT. */
+    private const ASCII_COMPATIBLE_CHARSETS = [
+        'ascii', 'latin1', 'utf8', 'utf8mb3', 'utf8mb4',
+        'cp437', 'cp850', 'cp852', 'cp1250', 'cp1252',
+    ];
+
     private const DRIFTED_QV_RESPONSE_SCALE = "
         ((response_type = 'SCORE'
           AND scale_min IS NOT NULL
@@ -125,56 +152,70 @@ return new class extends Migration
     public function up(): void
     {
         $this->assertMySqlAndSupportedTables();
-        $this->assertCurrentConstraints();
+
+        // Preflight: tidak ada DDL sebelum semua pemeriksaan ini lolos.
+        $pending = [];
+        foreach ($this->definitions() as [$table, $constraint, $drift, $target]) {
+            if ($this->assertKnownConstraint($table, $constraint, $drift, $target) === 'drift') {
+                $pending[] = [$table, $constraint, $target, 'replace CHECK'];
+            }
+        }
         $this->assertHistoricalDataIsValid();
 
-        $this->replaceConstraint(
-            'question_versions',
-            'ck_qv_response_scale',
-            self::DRIFTED_QV_RESPONSE_SCALE,
-            self::TARGET_QV_RESPONSE_SCALE,
-        );
-
-        $this->replaceConstraint(
-            'assessment_question_snapshots',
-            'ck_aqs_snapshot_shape',
-            self::DRIFTED_AQS_SNAPSHOT_SHAPE,
-            self::TARGET_AQS_SNAPSHOT_SHAPE,
-        );
-
-        $this->replaceConstraint(
-            'assessment_answers',
-            'ck_aa_shape',
-            self::DRIFTED_AA_SHAPE,
-            self::TARGET_AA_SHAPE,
-        );
+        $this->applyPending($pending);
     }
 
     public function down(): void
     {
         $this->assertMySqlAndSupportedTables();
-        $this->assertRollbackConstraints();
 
-        $this->restoreConstraint(
-            'question_versions',
-            'ck_qv_response_scale',
-            self::TARGET_QV_RESPONSE_SCALE,
-            self::DRIFTED_QV_RESPONSE_SCALE,
-        );
+        $pending = [];
+        foreach ($this->definitions() as [$table, $constraint, $drift, $target]) {
+            if ($this->assertKnownConstraint($table, $constraint, $drift, $target) === 'target') {
+                $pending[] = [$table, $constraint, $drift, 'restore drifted CHECK'];
+            }
+        }
 
-        $this->restoreConstraint(
-            'assessment_question_snapshots',
-            'ck_aqs_snapshot_shape',
-            self::TARGET_AQS_SNAPSHOT_SHAPE,
-            self::DRIFTED_AQS_SNAPSHOT_SHAPE,
-        );
+        $this->applyPending($pending);
+    }
 
-        $this->restoreConstraint(
-            'assessment_answers',
-            'ck_aa_shape',
-            self::TARGET_AA_SHAPE,
-            self::DRIFTED_AA_SHAPE,
-        );
+    /** @return list<array{0: string, 1: string, 2: string, 3: string}> table, constraint, drift, target */
+    private function definitions(): array
+    {
+        return [
+            ['question_versions', 'ck_qv_response_scale',
+                self::DRIFTED_QV_RESPONSE_SCALE, self::TARGET_QV_RESPONSE_SCALE],
+            ['assessment_question_snapshots', 'ck_aqs_snapshot_shape',
+                self::DRIFTED_AQS_SNAPSHOT_SHAPE, self::TARGET_AQS_SNAPSHOT_SHAPE],
+            ['assessment_answers', 'ck_aa_shape',
+                self::DRIFTED_AA_SHAPE, self::TARGET_AA_SHAPE],
+        ];
+    }
+
+    /**
+     * Menjalankan ALTER satu per satu. Bila ada yang gagal, galat menyebut
+     * CHECK yang sudah dan belum diganti (lihat catatan RISIKO di atas).
+     *
+     * @param  list<array{0: string, 1: string, 2: string, 3: string}>  $pending  table, constraint, new definition, stage
+     */
+    private function applyPending(array $pending): void
+    {
+        $done = [];
+        $all = array_map(fn (array $item): string => "{$item[0]}.{$item[1]}", $pending);
+
+        foreach ($pending as [$table, $constraint, $definition, $stage]) {
+            $this->executeAlter(
+                "ALTER TABLE `{$table}`
+             DROP CHECK `{$constraint}`,
+             ADD CONSTRAINT `{$constraint}` CHECK ({$definition})",
+                $stage,
+                $table,
+                $constraint,
+                $done,
+                array_values(array_diff($all, $done, ["{$table}.{$constraint}"])),
+            );
+            $done[] = "{$table}.{$constraint}";
+        }
     }
 
     private function assertMySqlAndSupportedTables(): void
@@ -224,60 +265,12 @@ return new class extends Migration
         }
     }
 
-    private function assertCurrentConstraints(): void
-    {
-        $this->assertKnownConstraint(
-            'question_versions',
-            'ck_qv_response_scale',
-            self::DRIFTED_QV_RESPONSE_SCALE,
-            self::TARGET_QV_RESPONSE_SCALE,
-        );
-
-        $this->assertKnownConstraint(
-            'assessment_question_snapshots',
-            'ck_aqs_snapshot_shape',
-            self::DRIFTED_AQS_SNAPSHOT_SHAPE,
-            self::TARGET_AQS_SNAPSHOT_SHAPE,
-        );
-
-        $this->assertKnownConstraint(
-            'assessment_answers',
-            'ck_aa_shape',
-            self::DRIFTED_AA_SHAPE,
-            self::TARGET_AA_SHAPE,
-        );
-    }
-
-    private function assertRollbackConstraints(): void
-    {
-        $this->assertKnownConstraint(
-            'question_versions',
-            'ck_qv_response_scale',
-            self::DRIFTED_QV_RESPONSE_SCALE,
-            self::TARGET_QV_RESPONSE_SCALE,
-        );
-
-        $this->assertKnownConstraint(
-            'assessment_question_snapshots',
-            'ck_aqs_snapshot_shape',
-            self::DRIFTED_AQS_SNAPSHOT_SHAPE,
-            self::TARGET_AQS_SNAPSHOT_SHAPE,
-        );
-
-        $this->assertKnownConstraint(
-            'assessment_answers',
-            'ck_aa_shape',
-            self::DRIFTED_AA_SHAPE,
-            self::TARGET_AA_SHAPE,
-        );
-    }
-
     private function assertKnownConstraint(
         string $table,
         string $constraint,
         string $knownDrift,
         string $target,
-    ): void {
+    ): string {
         $row = DB::selectOne(
             'SELECT tc.ENFORCED AS enforced, cc.CHECK_CLAUSE AS clause
              FROM information_schema.TABLE_CONSTRAINTS tc
@@ -312,6 +305,8 @@ return new class extends Migration
                 "Migration 2026_11_22_000001: CHECK [{$table}.{$constraint}] has an unknown definition."
             );
         }
+
+        return $actual === $targetNormalized ? 'target' : 'drift';
     }
 
     private function assertHistoricalDataIsValid(): void
@@ -426,107 +421,13 @@ return new class extends Migration
         }
     }
 
-    private function replaceConstraint(
-        string $table,
-        string $constraint,
-        string $knownDrift,
-        string $target,
-    ): void {
-        $row = DB::selectOne(
-            'SELECT cc.CHECK_CLAUSE AS clause
-             FROM information_schema.TABLE_CONSTRAINTS tc
-             JOIN information_schema.CHECK_CONSTRAINTS cc
-               ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA
-              AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
-             WHERE tc.CONSTRAINT_SCHEMA = DATABASE()
-               AND tc.TABLE_NAME = ?
-               AND tc.CONSTRAINT_NAME = ?
-               AND tc.CONSTRAINT_TYPE = \'CHECK\'',
-            [$table, $constraint],
-        );
-
-        if ($row === null) {
-            throw new RuntimeException(
-                "Migration 2026_11_22_000001: [$table.$constraint] disappeared before DDL."
-            );
-        }
-
-        $actual = $this->normalizeCheckClause((string) $row->clause);
-        $targetNormalized = $this->normalizeCheckClause($target);
-
-        if ($actual === $targetNormalized) {
-            return;
-        }
-
-        if ($actual !== $this->normalizeCheckClause($knownDrift)) {
-            throw new RuntimeException(
-                "Migration 2026_11_22_000001: [$table.$constraint] is not the known drifted or target definition."
-            );
-        }
-
-        $this->executeAlter(
-            "ALTER TABLE `{$table}`
-             DROP CHECK `{$constraint}`,
-             ADD CONSTRAINT `{$constraint}` CHECK ({$target})",
-            'replace CHECK',
-            $table,
-            $constraint,
-        );
-    }
-
-    private function restoreConstraint(
-        string $table,
-        string $constraint,
-        string $target,
-        string $drift,
-    ): void {
-        $row = DB::selectOne(
-            'SELECT cc.CHECK_CLAUSE AS clause
-             FROM information_schema.TABLE_CONSTRAINTS tc
-             JOIN information_schema.CHECK_CONSTRAINTS cc
-               ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA
-              AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
-             WHERE tc.CONSTRAINT_SCHEMA = DATABASE()
-               AND tc.TABLE_NAME = ?
-               AND tc.CONSTRAINT_NAME = ?
-               AND tc.CONSTRAINT_TYPE = \'CHECK\'',
-            [$table, $constraint],
-        );
-
-        if ($row === null) {
-            throw new RuntimeException(
-                "Migration 2026_11_22_000001 rollback: [$table.$constraint] is missing."
-            );
-        }
-
-        $actual = $this->normalizeCheckClause((string) $row->clause);
-        $targetNormalized = $this->normalizeCheckClause($target);
-
-        if ($actual === $this->normalizeCheckClause($drift)) {
-            return;
-        }
-
-        if ($actual !== $targetNormalized) {
-            throw new RuntimeException(
-                "Migration 2026_11_22_000001 rollback: [$table.$constraint] is not target or known drift."
-            );
-        }
-
-        $this->executeAlter(
-            "ALTER TABLE `{$table}`
-             DROP CHECK `{$constraint}`,
-             ADD CONSTRAINT `{$constraint}` CHECK ({$drift})",
-            'restore drifted CHECK',
-            $table,
-            $constraint,
-        );
-    }
-
     private function executeAlter(
         string $sql,
         string $stage,
         string $table,
         string $constraint,
+        array $alreadyChanged = [],
+        array $notYetChanged = [],
     ): void {
         try {
             DB::statement($sql);
@@ -536,7 +437,11 @@ return new class extends Migration
             throw new RuntimeException(
                 "Migration 2026_11_22_000001 failed at stage [{$stage}] "
                 ."for table [{$table}] constraint [{$constraint}] "
-                ."SQLSTATE [{$sqlState}] native code [{$nativeCode}].",
+                ."SQLSTATE [{$sqlState}] native code [{$nativeCode}]. "
+                .'Already changed before this failure (DDL is not rolled back): ['
+                .implode(', ', $alreadyChanged).']; not yet changed: ['
+                .implode(', ', $notYetChanged).']. '
+                .'Re-running the migration is safe: constraints already at the target definition are skipped.',
                 0,
                 $exception,
             );
@@ -602,17 +507,21 @@ return new class extends Migration
                 continue;
             }
 
-            $metadataLiteralMatched = false;
-            foreach (['SCORE', 'TEXT'] as $literal) {
-                $metadataLiteral = "_utf8mb4\\'{$literal}\\'";
-                if (substr($clause, $index, strlen($metadataLiteral)) === $metadataLiteral) {
-                    $tokens[] = ['literal', $literal];
-                    $index += strlen($metadataLiteral);
-                    $metadataLiteralMatched = true;
-                    break;
+            if ($character === '_' && preg_match('/\G_([a-z0-9]+)(?=\\\\?\')/', $clause, $introducer, 0, $index) === 1) {
+                // Literal ber-introducer charset: hanya SCORE/TEXT dari charset kompatibel-ASCII.
+                if (! in_array($introducer[1], self::ASCII_COMPATIBLE_CHARSETS, true)
+                    || preg_match(
+                        '/\G_[a-z0-9]+(?:\\\\\'(SCORE|TEXT)\\\\\'|\'(SCORE|TEXT)\')/',
+                        $clause,
+                        $literal,
+                        0,
+                        $index,
+                    ) !== 1) {
+                    return null;
                 }
-            }
-            if ($metadataLiteralMatched) {
+
+                $tokens[] = ['literal', $literal[1] !== '' ? $literal[1] : $literal[2]];
+                $index += strlen($literal[0]);
                 continue;
             }
 

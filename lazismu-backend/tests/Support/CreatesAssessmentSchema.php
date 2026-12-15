@@ -38,7 +38,10 @@ trait CreatesAssessmentSchema
             $table->string('name');
             $table->string('email')->nullable();
             $table->unsignedBigInteger('division_id')->nullable();
+            $table->unsignedBigInteger('employee_id')->nullable()->unique();
             $table->boolean('is_active')->nullable();
+            $table->boolean('must_change_password')->default(false);
+            $table->timestamp('last_login_at')->nullable();
             $table->timestamps();
         });
 
@@ -117,6 +120,7 @@ trait CreatesAssessmentSchema
             $table->decimal('average_score', 10, 2)->default(0);
             $table->decimal('score_percentage', 10, 2)->default(0);
             $table->text('final_result')->nullable();
+            $table->text('sda_conclusion')->nullable();
             $table->timestamp('updated_at')->nullable();
         });
 
@@ -149,6 +153,21 @@ trait CreatesAssessmentSchema
             $table->integer('late')->default(0);
             $table->decimal('attendance_percentage', 5, 2)->default(0);
             $table->text('notes')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::connection('sqlite')->create('promotion_details', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assessment_id')->unique();
+            $table->string('current_position', 150);
+            $table->string('proposed_position', 150);
+            $table->unsignedBigInteger('current_division_id')->nullable();
+            $table->unsignedBigInteger('proposed_division_id')->nullable();
+            $table->text('recommendation')->nullable();
+            $table->string('sk_number', 100)->nullable();
+            $table->date('sk_date')->nullable();
+            $table->date('effective_date')->nullable();
+            $table->date('inauguration_date')->nullable();
             $table->timestamps();
         });
 
@@ -205,6 +224,18 @@ trait CreatesAssessmentSchema
             $table->text('comments')->nullable();
             $table->text('notes')->nullable();
             $table->timestamp('reviewed_at')->nullable();
+        });
+
+        Schema::connection('sqlite')->create('assessment_files', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('assessment_id');
+            $table->string('original_name', 255);
+            $table->string('stored_name', 255);
+            $table->string('file_path', 500);
+            $table->string('mime_type', 100)->nullable();
+            $table->unsignedBigInteger('file_size')->nullable();
+            $table->unsignedBigInteger('uploaded_by');
+            $table->timestamp('uploaded_at')->nullable()->useCurrent();
         });
 
         Schema::connection('sqlite')->create('audit_logs', function (Blueprint $table): void {

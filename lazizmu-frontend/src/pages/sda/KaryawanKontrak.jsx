@@ -4,9 +4,13 @@ import { assessmentService } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
+import DeleteDraftAction from "../../components/DeleteDraftAction";
 import PaginationControls from "../../components/PaginationControls";
+import AutoParticipantsPanel from "../../components/AutoParticipantsPanel";
+import FormulirStatusBanner from "../../components/FormulirStatusBanner";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function KaryawanKontrak() {
   const navigate = useNavigate();
@@ -21,7 +25,7 @@ export default function KaryawanKontrak() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadMessage, setUploadMessage] = useState("");
 
-  const { data: studiList, pagination, isLoading, error } = useApiList(
+  const { data: studiList, pagination, isLoading, error, reload } = useApiList(
     assessmentService.list,
     {
       assessment_type: "STUDI_KONTRAK",
@@ -32,6 +36,11 @@ export default function KaryawanKontrak() {
     },
     normalizeAssessmentRecord,
   );
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const handleDraftDeleted = (text) => {
+    setDeleteNotice(text);
+    reload();
+  };
 
   const filteredData = studiList;
 
@@ -159,7 +168,8 @@ export default function KaryawanKontrak() {
             
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "20px 24px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px", width: "100%", boxSizing: "border-box" }}>
               <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Evaluasi Karyawan Kontrak</h2>
+                <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: "999px", backgroundColor: "#fc6c0d", color: "white", fontSize: "11px", fontWeight: 800, marginBottom: "6px" }}>Objek: Karyawan Kontrak</span>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Penilaian SDA Karyawan Kontrak</h2>
                 <p style={{ margin: 0, color: "#64748b", fontSize: "11px" }}>Penilaian akhir karyawan sebelum ditetapkan sebagai pegawai kontrak resmi Lazismu.</p>
               </div>
 
@@ -182,6 +192,10 @@ export default function KaryawanKontrak() {
                 </button>
               </div>
             </div>
+
+            <FormulirStatusBanner assessmentTypeCode="STUDI_KONTRAK" />
+
+            <AutoParticipantsPanel assessmentTypeCode="STUDI_KONTRAK" />
 
             <div className="contract-filters" style={{ backgroundColor: "white", borderRadius: "10px", padding: "14px 20px", border: "1px solid #e2e8f0", marginBottom: "20px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", width: "100%", boxSizing: "border-box" }}>
               <div className="contract-search" style={{ flex: 1, position: "relative", minWidth: "220px" }}>
@@ -227,6 +241,7 @@ export default function KaryawanKontrak() {
               </div>
             </div>
 
+            {deleteNotice && <Alert variant="success" onClose={() => {}}>{deleteNotice}</Alert>}
             <div className="contract-desktop-table" style={{ backgroundColor: "white", borderRadius: "10px", border: "1px solid #e2e8f0", overflow: "hidden", width: "100%", boxSizing: "border-box" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "11px" }}>
                 <thead>
@@ -242,7 +257,7 @@ export default function KaryawanKontrak() {
                 </thead>
                 <tbody>
                   {isLoading && <tr><td colSpan="7">Memuat data...</td></tr>}
-                  {!isLoading && error && <tr><td colSpan="7" role="alert">{error}</td></tr>}
+                  {!isLoading && error && <tr><td colSpan="7"><Alert variant="error">{error}</Alert></td></tr>}
                   {!isLoading && !error && filteredData.length === 0 && <tr><td colSpan="7">Belum ada data evaluasi.</td></tr>}
                   {filteredData.map((item) => (
                     <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -268,9 +283,10 @@ export default function KaryawanKontrak() {
                           <button onClick={() => navigate("/detail-asesmen", { state: { amil: item, menu: "studi" } })} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#334155" }}>
                             Detail
                           </button>
-                          <button onClick={() => navigate("/penilaian", { state: { amil: item } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
+                          <button onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: "STUDI_KONTRAK", from: "/karyawan-kontrak" } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
                             Edit
                           </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
                         </div>
                       </td>
                     </tr>
@@ -281,7 +297,7 @@ export default function KaryawanKontrak() {
 
             <div className="contract-mobile-cards">
               {isLoading && <p role="status">Memuat data...</p>}
-              {!isLoading && error && <p role="alert">{error}</p>}
+              {!isLoading && error && <Alert variant="error">{error}</Alert>}
               {!isLoading && !error && filteredData.length === 0 && (
                 <p style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px", color: "#64748b", textAlign: "center", border: "1px solid #e2e8f0" }}>
                   Belum ada data evaluasi.
@@ -345,11 +361,12 @@ export default function KaryawanKontrak() {
                       Detail
                     </button>
                     <button
-                      onClick={() => navigate("/penilaian", { state: { amil: item } })}
+                      onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: "STUDI_KONTRAK", from: "/karyawan-kontrak" } })}
                       style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "7px 12px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}
                     >
                       Edit
                     </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
                   </div>
                 </article>
               ))}
@@ -384,7 +401,7 @@ export default function KaryawanKontrak() {
                     ↓ Template
                   </button>
                 </div>
-                {uploadMessage && <p role="status" style={{ margin: 0, color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning" style={{ margin: 0 }}>{uploadMessage}</Alert>}
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                   <div>
@@ -437,7 +454,7 @@ export default function KaryawanKontrak() {
               </div>
 
               <div style={{ padding: "20px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "16px", fontSize: "11px" }}>
-                {uploadMessage && <p role="status" style={{ color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning">{uploadMessage}</Alert>}
                 
                 <div style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", padding: "10px 14px", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>

@@ -5,6 +5,7 @@ import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
 import {
+  assessmentTypeService,
   divisionService,
   employeeService,
   getApiErrorMessage,
@@ -12,6 +13,15 @@ import {
 } from "../../services/api";
 import useApiList from "../../services/useApiList";
 import PaginationControls from "../../components/PaginationControls";
+import { canStartAssessment, getScopeForEmployeeStatus } from "../../services/participantScope";
+import {
+  EMPLOYEE_STATUS_OPTIONS,
+  getEmployeeStatusCategory,
+  getEmployeeStatusLabel,
+  listEmployeesByStatusCategory,
+  resolveStatusForSave,
+} from "../../services/employeeStatus";
+import Alert from "../../components/Alert";
 
 const mapEmployee = (employee) => ({
   ...employee,
@@ -44,8 +54,41 @@ const employeePayload = (employee) => ({
   notes: employee.catatan.trim() || null,
 });
 
+// Filter "Karyawan Kontrak" juga mencakup data lama berstatus "Karyawan Studi".
+const listEmployees = (params) => listEmployeesByStatusCategory(employeeService.list, params);
+
 export default function DataKaryawan() {
   const navigate = useNavigate();
+  // Jenis asesmen yang terdaftar di API (mis. PROMOSI_MANAGER setelah migrasi dijalankan).
+  const [registeredCodes, setRegisteredCodes] = useState(null);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => assessmentTypeService.list())
+      .then((response) => {
+        const types = response?.data?.data;
+        if (active && Array.isArray(types)) setRegisteredCodes(types.map((type) => type.code));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  // Jenis penilaian ditentukan otomatis dari status hubungan kerja karyawan.
+  const startAssessmentFor = (item) => {
+    const scope = getScopeForEmployeeStatus(item?.status);
+    if (!canStartAssessment(scope, registeredCodes)) return;
+    navigate("/penilaian", {
+      state: { amil: item, assessmentType: scope.code, from: "/data-karyawan" },
+    });
+  };
+  const assessmentActionTitle = (item) => {
+    const scope = getScopeForEmployeeStatus(item?.status);
+    if (!scope) return `Status "${getEmployeeStatusLabel(item?.status)}" tidak mengikuti asesmen`;
+    return canStartAssessment(scope, registeredCodes)
+      ? `Buat asesmen ${scope.label}`
+      : `Jenis asesmen ${scope.label} belum tersedia di sistem`;
+  };
+  const canStartFor = (item) => canStartAssessment(getScopeForEmployeeStatus(item?.status), registeredCodes);
 
   // 1. STATE WAJIB UNTUK TOMBOL GARIS TIGA (HAMBURGER)
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,7 +103,7 @@ export default function DataKaryawan() {
   const [isSaving, setIsSaving] = useState(false);
   const [divisionError, setDivisionError] = useState("");
   const [actionError, setActionError] = useState("");
-  const employeeQuery = useApiList(employeeService.list, {
+  const employeeQuery = useApiList(listEmployees, {
     search: searchQuery.trim() || undefined,
     status: filterStatus === "Semua Status" ? undefined : filterStatus,
     division_id: filterDivisi === "Semua Divisi" ? undefined : Number(filterDivisi),
@@ -367,12 +410,9 @@ export default function DataKaryawan() {
                 <label style={{ fontSize: "11px", color: "#64748b", fontWeight: "bold" }}>Status:</label>
                 <select value={filterStatus} onChange={(e) => { setPage(1); setFilterStatus(e.target.value); }} style={{ padding: "8px 12px", borderRadius: "10px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", color: "#0f172a" }}>
                   <option value="Semua Status">Semua Status</option>
-                  <option value="Calon Karyawan">Calon Karyawan</option>
-                  <option value="Karyawan Studi">Karyawan Kontrak</option>
-                  <option value="Karyawan Kontrak">Karyawan Kontrak</option>
-                  <option value="Karyawan Tetap">Karyawan Tetap</option>
-                  <option value="Kandidat Promosi Kadiv">Kandidat Promosi Kadiv</option>
-                  <option value="Kadiv">Kadiv</option>
+                  {EMPLOYEE_STATUS_OPTIONS.map((status) => (
+                    <option key={status} value={status}>{status}</option>
+                  ))}
                 </select>
               </div>
 
@@ -389,7 +429,7 @@ export default function DataKaryawan() {
               </div>
             </div>
 
-            {dataError && <p role="alert" style={{ color: "#b91c1c", margin: "0 0 12px" }}>{dataError}</p>}
+            {dataError && <Alert variant="error">{dataError}</Alert>}
 
             {/* TABEL DATA KARYAWAN */}
             <div className="employee-desktop-table" style={{ backgroundColor: "white", borderRadius: "12px", border: "1px solid #e2e8f0", overflow: "hidden", width: "100%", boxSizing: "border-box" }}>
@@ -426,10 +466,10 @@ export default function DataKaryawan() {
                       <td style={{ padding: "12px 16px", whiteSpace: "nowrap" }}>
                         <span style={{
                           padding: "4px 10px", borderRadius: "12px", fontSize: "10px", fontWeight: "bold", display: "inline-block",
-                          backgroundColor: item.status === "Calon Karyawan" ? "#fef3c7" : item.status === "Karyawan Studi" ? "#e0f2fe" : item.status === "Karyawan Kontrak" ? "#dcfce7" : "#f1f5f9",
-                          color: item.status === "Calon Karyawan" ? "#b45309" : item.status === "Karyawan Studi" ? "#0369a1" : item.status === "Karyawan Kontrak" ? "#15803d" : "#334155"
+                          backgroundColor: getEmployeeStatusCategory(item.status) === "Calon Karyawan" ? "#fef3c7" : getEmployeeStatusCategory(item.status) === "Karyawan Kontrak" ? "#dcfce7" : "#f1f5f9",
+                          color: getEmployeeStatusCategory(item.status) === "Calon Karyawan" ? "#b45309" : getEmployeeStatusCategory(item.status) === "Karyawan Kontrak" ? "#15803d" : "#334155"
                         }}>
-                          {item.status === "Karyawan Studi" ? "Karyawan Kontrak" : item.status}
+                          {getEmployeeStatusLabel(item.status)}
                         </span>
                       </td>
                       <td style={{ padding: "12px 16px", color: "#475569", whiteSpace: "nowrap" }}>{item.tglMulai}</td>
@@ -440,8 +480,8 @@ export default function DataKaryawan() {
                       <td style={{ padding: "12px 16px", textAlign: "center", whiteSpace: "nowrap" }}>
                         <div style={{ display: "flex", justifyContent: "center", gap: "6px" }}>
                           <button onClick={() => setSelectedProfil(item)} title="Lihat Profil" style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", width: "28px", height: "28px", borderRadius: "8px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#475569" }}>👁️</button>
-                          <button onClick={() => setSelectedEdit(item)} title="Edit Data" style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", width: "28px", height: "28px", borderRadius: "8px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#475569" }}>✏️</button>
-                          <button onClick={() => navigate("/penilaian", { state: { amil: item } })} title="Buat Asesmen" style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", width: "28px", height: "28px", borderRadius: "8px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                          <button onClick={() => setSelectedEdit({ ...item, originalStatus: item.status })} title="Edit Data" style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", width: "28px", height: "28px", borderRadius: "8px", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#475569" }}>✏️</button>
+                          <button type="button" onClick={() => startAssessmentFor(item)} disabled={!canStartFor(item)} title={assessmentActionTitle(item)} aria-label={assessmentActionTitle(item)} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", width: "28px", height: "28px", borderRadius: "8px", cursor: canStartFor(item) ? "pointer" : "not-allowed", opacity: canStartFor(item) ? 1 : 0.45, display: "flex", alignItems: "center", justifyContent: "center" }}>
                             <span style={{ color: "#c2410c", fontWeight: "bold", fontSize: "11px" }}>📋</span>
                           </button>
                         </div>
@@ -476,10 +516,10 @@ export default function DataKaryawan() {
                     </div>
                     <span style={{
                       padding: "5px 10px", borderRadius: "12px", fontSize: "10px", fontWeight: "bold", display: "inline-block",
-                      backgroundColor: item.status === "Calon Karyawan" ? "#fef3c7" : item.status === "Karyawan Studi" ? "#e0f2fe" : item.status === "Karyawan Kontrak" ? "#dcfce7" : "#f1f5f9",
-                      color: item.status === "Calon Karyawan" ? "#b45309" : item.status === "Karyawan Studi" ? "#0369a1" : item.status === "Karyawan Kontrak" ? "#15803d" : "#334155"
+                      backgroundColor: getEmployeeStatusCategory(item.status) === "Calon Karyawan" ? "#fef3c7" : getEmployeeStatusCategory(item.status) === "Karyawan Kontrak" ? "#dcfce7" : "#f1f5f9",
+                      color: getEmployeeStatusCategory(item.status) === "Calon Karyawan" ? "#b45309" : getEmployeeStatusCategory(item.status) === "Karyawan Kontrak" ? "#15803d" : "#334155"
                     }}>
-                      {item.status === "Karyawan Studi" ? "Karyawan Kontrak" : item.status}
+                      {getEmployeeStatusLabel(item.status)}
                     </span>
                   </div>
 
@@ -510,8 +550,8 @@ export default function DataKaryawan() {
 
                   <div className="employee-card-actions">
                     <button type="button" onClick={() => setSelectedProfil(item)} title="Lihat Profil" aria-label={`Lihat profil ${item.nama}`} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "8px", cursor: "pointer", color: "#475569" }}>Lihat Profil</button>
-                    <button type="button" onClick={() => setSelectedEdit(item)} title="Edit Data" aria-label={`Edit data ${item.nama}`} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "8px", cursor: "pointer", color: "#475569" }}>Edit</button>
-                    <button type="button" onClick={() => navigate("/penilaian", { state: { amil: item } })} title="Buat Asesmen" aria-label={`Buat asesmen untuk ${item.nama}`} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", borderRadius: "8px", cursor: "pointer", color: "#c2410c", fontWeight: "bold" }}>Buat Asesmen</button>
+                    <button type="button" onClick={() => setSelectedEdit({ ...item, originalStatus: item.status })} title="Edit Data" aria-label={`Edit data ${item.nama}`} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: "8px", cursor: "pointer", color: "#475569" }}>Edit</button>
+                    <button type="button" onClick={() => startAssessmentFor(item)} disabled={!canStartFor(item)} title={assessmentActionTitle(item)} aria-label={`${assessmentActionTitle(item)} untuk ${item.nama}`} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", borderRadius: "8px", cursor: canStartFor(item) ? "pointer" : "not-allowed", opacity: canStartFor(item) ? 1 : 0.45, color: "#c2410c", fontWeight: "bold" }}>Buat Asesmen</button>
                   </div>
                 </article>
               ))}
@@ -546,7 +586,7 @@ export default function DataKaryawan() {
                   <h4 style={{ margin: "4px 0 2px 0", fontSize: "14px" }}>{selectedProfil.nama}</h4>
                   <p style={{ margin: 0, fontSize: "11px", color: "#94a3b8" }}>{selectedProfil.posisi} • {selectedProfil.divisi}</p>
                 </div>
-                <span style={{ backgroundColor: "#fef3c7", color: "#b45309", padding: "4px 10px", borderRadius: "12px", fontSize: "10px", fontWeight: "bold" }}>{selectedProfil.status}</span>
+                <span style={{ backgroundColor: "#fef3c7", color: "#b45309", padding: "4px 10px", borderRadius: "12px", fontSize: "10px", fontWeight: "bold" }}>{getEmployeeStatusLabel(selectedProfil.status)}</span>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
@@ -566,7 +606,11 @@ export default function DataKaryawan() {
               <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: "12px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                   <strong style={{ fontSize: "12px", color: "#0f172a" }}>📄 Riwayat Asesmen Karyawan</strong>
-                  <span onClick={() => { setSelectedProfil(null); navigate("/penilaian", { state: { amil: selectedProfil } }); }} style={{ color: "#ff5722", fontSize: "11px", fontWeight: "bold", cursor: "pointer" }}>+ Buat Asesmen untuk Amil Ini</span>
+                  {canStartFor(selectedProfil) ? (
+                    <button type="button" onClick={() => { const profile = selectedProfil; setSelectedProfil(null); startAssessmentFor(profile); }} style={{ background: "none", border: "none", padding: 0, color: "#ff5722", fontSize: "11px", fontWeight: "bold", cursor: "pointer" }}>+ {assessmentActionTitle(selectedProfil)}</button>
+                  ) : (
+                    <span style={{ color: "#94a3b8", fontSize: "11px" }}>{assessmentActionTitle(selectedProfil)}</span>
+                  )}
                 </div>
                 {Array.isArray(selectedProfil.assessments) && selectedProfil.assessments.length > 0
                   ? selectedProfil.assessments.map((assessment) => (
@@ -576,7 +620,7 @@ export default function DataKaryawan() {
                         <span style={{ backgroundColor: "#fff7ed", color: "#c2410c", padding: "2px 6px", borderRadius: "6px", fontSize: "9px", fontWeight: "bold", marginLeft: "6px" }}>{assessment.assessment_type || "—"}</span>
                         <span style={{ color: "#64748b", marginLeft: "8px" }}>{assessment.period || "—"}</span>
                       </div>
-                      <span style={{ fontWeight: "bold", color: "#2563eb" }}>Skor: {assessment.total_score ?? assessment.score ?? "—"}</span>
+                      <span style={{ fontWeight: "bold", color: "#2563eb" }}>Skor: {assessment.score_percentage == null ? "—" : `${Number(assessment.score_percentage).toFixed(2)}%`}</span>
                     </div>
                   ))
                   : <p style={{ color: "#64748b", fontSize: "11px" }}>Belum ada riwayat asesmen yang disediakan oleh server.</p>}
@@ -621,13 +665,10 @@ export default function DataKaryawan() {
                 <div className="employee-form-grid-3" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
                   <div>
                     <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px" }}>STATUS AMIL *</label>
-                    <select value={selectedEdit.status} onChange={(e) => setSelectedEdit({ ...selectedEdit, status: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }}>
-                      <option value="Calon Karyawan">Calon Karyawan</option>
-                      <option value="Karyawan Studi">Karyawan Kontrak</option>
-                      <option value="Karyawan Kontrak">Karyawan Kontrak</option>
-                      <option value="Karyawan Tetap">Karyawan Tetap</option>
-                      <option value="Kandidat Promosi Kadiv">Kandidat Promosi Kadiv</option>
-                      <option value="Kadiv">Kadiv</option>
+                    <select value={getEmployeeStatusCategory(selectedEdit.status)} onChange={(e) => setSelectedEdit({ ...selectedEdit, status: resolveStatusForSave(e.target.value, selectedEdit.originalStatus) })} style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }}>
+                      {EMPLOYEE_STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -690,9 +731,7 @@ export default function DataKaryawan() {
 
               <form onSubmit={handleSaveNewKaryawan} style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "11px" }}>
                 {dataError && (
-                  <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>
-                    {dataError}
-                  </p>
+                  <Alert variant="error">{dataError}</Alert>
                 )}
                 <div>
                   <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px" }}>KODE KARYAWAN *</label>
@@ -725,12 +764,9 @@ export default function DataKaryawan() {
                   <div>
                     <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px" }}>STATUS AMIL *</label>
                     <select value={newKaryawan.status} onChange={(e) => setNewKaryawan({ ...newKaryawan, status: e.target.value })} style={{ width: "100%", padding: "9px 12px", borderRadius: "10px", border: "1px solid #cbd5e1", fontSize: "11px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }}>
-                      <option value="Calon Karyawan">Calon Karyawan</option>
-                      <option value="Karyawan Studi">Karyawan Kontrak</option>
-                      <option value="Karyawan Kontrak">Karyawan Kontrak</option>
-                      <option value="Karyawan Tetap">Karyawan Tetap</option>
-                      <option value="Kandidat Promosi Kadiv">Kandidat Promosi Kadiv</option>
-                      <option value="Kadiv">Kadiv</option>
+                      {EMPLOYEE_STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
                     </select>
                   </div>
                   <div>

@@ -5,6 +5,7 @@ import {
   passwordService,
   requestCsrfCookie,
 } from "../../services/api";
+import Alert from "../../components/Alert";
 
 const SUCCESS_MESSAGE =
   "Permintaan pemulihan kata sandi telah diproses. Jika alamat email terdaftar dan layanan email tersedia, instruksi pemulihan akan dikirim.";
@@ -92,20 +93,10 @@ export default function LupaPassword() {
           style={{ display: "flex", flexDirection: "column", gap: "16px" }}
         >
           {errorMessage && (
-            <p
-              role="alert"
-              style={{ margin: 0, fontSize: "12px", color: "#b91c1c" }}
-            >
-              {errorMessage}
-            </p>
+            <Alert variant="error">{errorMessage}</Alert>
           )}
           {successMessage && (
-            <p
-              role="status"
-              style={{ margin: 0, fontSize: "12px", color: "#166534" }}
-            >
-              {successMessage}
-            </p>
+            <Alert variant="success">{successMessage}</Alert>
           )}
 
           <div>

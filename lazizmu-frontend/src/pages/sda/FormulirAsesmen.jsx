@@ -6,6 +6,7 @@ import SidebarDinamis from "../../layouts/SidebarDinamis";
 import { FiLogOut } from "react-icons/fi";
 import { useAuth } from "../../auth/auth";
 import AssessmentQuestionnairePanel from "../../components/AssessmentQuestionnairePanel";
+import AssessmentFilesPanel from "../../components/AssessmentFilesPanel";
 import PublishedQuestionBankPreview from "../../components/PublishedQuestionBankPreview";
 import usePublishedQuestionBank from "../../hooks/usePublishedQuestionBank";
 import {
@@ -21,6 +22,25 @@ import {
   getAssessmentTypeCode,
 } from "../../services/assessmentContract";
 import { runExclusiveSubmission } from "../../services/submissionGuard.js";
+import { getEmployeeStatusLabel } from "../../services/employeeStatus";
+import {
+  buildAttendancePayload,
+  calculateAttendancePercentage,
+  formatAttendancePercentage,
+  isAttendanceRequired,
+  readSavedAttendance,
+  shouldSkipAttendance,
+  validateAttendancePercentage,
+} from "../../services/attendance";
+import {
+  SDA_CONCLUSION_MAX_LENGTH,
+  buildConclusionSaveFailureMessage,
+  formatConclusionLength,
+  hasConclusionChanged,
+  normalizeConclusion,
+  readSavedConclusion,
+} from "../../services/sdaConclusion";
+import Alert from "../../components/Alert";
 
 export default function FormulirAsesmen() {
   const navigate = useNavigate();
@@ -44,7 +64,6 @@ export default function FormulirAsesmen() {
   );
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [employeesLoading, setEmployeesLoading] = useState(true);
   const [employeeSearch, setEmployeeSearch] = useState(initialEmployeeSearch);
@@ -107,17 +126,11 @@ export default function FormulirAsesmen() {
   const [sakit, setSakit] = useState("");
   const [cuti, setCuti] = useState("");
   const [alpa, setAlpa] = useState("");
+  // Dinas Luar tidak punya isian di formulir; nilainya dibaca dari data absensi yang
+  // sudah tersimpan agar ikut dihitung dan tidak tertimpa 0 saat disimpan ulang.
+  const [savedBusinessTripDays, setSavedBusinessTripDays] = useState(0);
 
   const [indicatorScores, setIndicatorScores] = useState({});
-
-  const [wawancara, setWawancara] = useState({
-    komitmenOrg: "",
-    deskripsiDiri: "",
-    prestasi: "",
-    problemSolving: "",
-    kerjasama: "",
-    aik: "",
-  });
 
   const [psikotes, setPsikotes] = useState({
     disc: "",
@@ -127,6 +140,7 @@ export default function FormulirAsesmen() {
   });
 
   const [catatanSda, setCatatanSda] = useState("");
+  const [conclusionState, setConclusionState] = useState({ status: "idle", saved: "" });
 
   const handleSliderChange = (id, val) => {
     setIndicatorScores((values) => ({
@@ -163,8 +177,13 @@ export default function FormulirAsesmen() {
     0,
   );
 
-  const persentaseKehadiran =
-    hariKerja > 0 ? Math.round((hadir / hariKerja) * 100) : 0;
+  const persentaseKehadiran = calculateAttendancePercentage({
+    workDays: hariKerja,
+    present: hadir,
+    permit: izin,
+    sick: sakit,
+    businessTrip: savedBusinessTripDays,
+  });
 
   const selectedEmployee = useMemo(
     () => employees.find((employee) => String(employee.id) === pilihAmil),
@@ -173,6 +192,55 @@ export default function FormulirAsesmen() {
 
   const visibleFormError =
     formError || (assessmentMode === "LEGACY" ? indicatorError : "");
+
+  useEffect(() => {
+    if (!createdAssessmentId) return undefined;
+    let active = true;
+    assessmentService
+      .getAttendance(createdAssessmentId)
+      .then((response) => {
+        if (active) {
+          setSavedBusinessTripDays(readSavedAttendance(response?.data)?.businessTripDays ?? 0);
+        }
+      })
+      .catch(() => {
+        // Pratinjau tetap memakai 0. Saat menyimpan, nilai dibaca ulang dari server.
+      });
+    return () => {
+      active = false;
+    };
+  }, [createdAssessmentId]);
+
+  // G. Catatan kesimpulan SDA yang sudah tersimpan dimuat dulu. Sampai selesai dimuat,
+  // kotak catatan dikunci dan catatan tidak dikirim, agar catatan lama tidak terhapus.
+  useEffect(() => {
+    if (!createdAssessmentId) return undefined;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setConclusionState({ status: "loading", saved: "" });
+      setCatatanSda("");
+    });
+    assessmentService
+      .get(createdAssessmentId)
+      .then((response) => {
+        if (!active) return;
+        const saved = readSavedConclusion(response?.data);
+        if (!saved.ok) {
+          setConclusionState({ status: "error", saved: "" });
+          return;
+        }
+        setConclusionState({ status: "ready", saved: saved.value });
+        // Kotak catatan terkunci sampai tahap ini, jadi isi server selalu menjadi isi awal.
+        setCatatanSda(saved.value);
+      })
+      .catch(() => {
+        if (active) setConclusionState({ status: "error", saved: "" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [createdAssessmentId]);
 
   const loadAssessmentMode = async (assessmentId) => {
     const response = await assessmentService.getQuestionnaire(assessmentId);
@@ -440,8 +508,10 @@ export default function FormulirAsesmen() {
       return;
     }
 
-    // Validasi absensi
+    // Validasi absensi. Rekrutmen: tidak wajib; bila kosong seluruhnya, dilewati.
+    const skipAttendance = shouldSkipAttendance(assessmentTypeCode, [hariKerja, hadir, izin, sakit, cuti, alpa]);
     if (
+      !skipAttendance &&
       [hariKerja, hadir, izin, sakit].some(
         (value) => String(value).trim() === "",
       )
@@ -457,8 +527,6 @@ export default function FormulirAsesmen() {
       present_days: Number(hadir),
       permit_days: Number(izin),
       sick_days: Number(sakit),
-      business_trip_days: 0,
-      period_name: periodePenilaian.trim(),
       leave_days: cuti === "" ? 0 : Number(cuti),
       alpha: alpa === "" ? 0 : Number(alpa),
     };
@@ -473,10 +541,11 @@ export default function FormulirAsesmen() {
     ];
 
     if (
-      attendanceNumbers.some(
+      !skipAttendance &&
+      (attendanceNumbers.some(
         (value) => !Number.isInteger(value) || value < 0,
       ) ||
-      attendanceValues.work_days < 1
+      attendanceValues.work_days < 1)
     ) {
       setFormError(
         "Data absensi harus berupa angka bulat yang valid.",
@@ -530,10 +599,12 @@ export default function FormulirAsesmen() {
       }
     }
 
-    // Backend saat ini belum menyediakan endpoint lampiran dan catatan SDA
-    if (uploadedFiles.length > 0 || catatanSda.trim()) {
+    const conclusionChanged = hasConclusionChanged(catatanSda, conclusionState.saved);
+    if (conclusionChanged && conclusionState.status !== "ready") {
       setFormError(
-        "Lampiran dan catatan rekomendasi SDA belum didukung penyimpanan backend. Kosongkan bagian lampiran dan catatan SDA terlebih dahulu agar data tidak dianggap sudah tersimpan.",
+        conclusionState.status === "loading"
+          ? "Catatan kesimpulan SDA yang tersimpan masih dimuat. Tunggu sebentar, lalu simpan lagi."
+          : "Catatan kesimpulan SDA yang tersimpan belum berhasil dimuat. Muat ulang halaman sebelum menyimpan catatan.",
       );
       return;
     }
@@ -541,6 +612,37 @@ export default function FormulirAsesmen() {
     setIsSaving(true);
 
     try {
+      // B. Absensi: baca data yang sudah tersimpan dulu (Dinas Luar), lalu periksa
+      // batas 100% dengan rumus backend sebelum ada data yang disimpan.
+      let attendancePayload = null;
+      if (!skipAttendance) {
+        const savedAttendance = readSavedAttendance(
+          (await assessmentService.getAttendance(activeAssessmentId))?.data,
+        );
+        setSavedBusinessTripDays(savedAttendance?.businessTripDays ?? 0);
+        const attendanceLimitMessage = validateAttendancePercentage({
+          workDays: hariKerja,
+          present: hadir,
+          permit: izin,
+          sick: sakit,
+          businessTrip: savedAttendance?.businessTripDays ?? 0,
+        });
+        if (attendanceLimitMessage) {
+          setFormError(attendanceLimitMessage);
+          return;
+        }
+        attendancePayload = buildAttendancePayload({
+          workDays: hariKerja,
+          present: hadir,
+          permit: izin,
+          sick: sakit,
+          leave: cuti,
+          absent: alpa,
+          periodName: periodePenilaian,
+          saved: savedAttendance,
+        });
+      }
+
       if (activeMode === "QUESTION_BANK") {
         if (!questionnaireRef.current) {
           throw new Error("Panel pertanyaan asesmen belum siap.");
@@ -551,26 +653,15 @@ export default function FormulirAsesmen() {
       }
 
       // Menyimpan data absensi
-      await assessmentService.saveAttendance(
-        activeAssessmentId,
-        attendanceValues,
-      );
-
-      // 3. Menyimpan data wawancara
-      const interviewPayload = {
-        commitment: wawancara.komitmenOrg,
-        self_description: wawancara.deskripsiDiri,
-        achievements: wawancara.prestasi,
-        problem_solving: wawancara.problemSolving,
-        teamwork: wawancara.kerjasama,
-        aik_knowledge: wawancara.aik,
-      };
-      if (Object.values(interviewPayload).some((value) => value.trim())) {
-        await assessmentService.saveInterview(
+      if (attendancePayload) {
+        await assessmentService.saveAttendance(
           activeAssessmentId,
-          interviewPayload,
+          attendancePayload,
         );
       }
+
+      // 3. Catatan wawancara bawaan (enam isian lama) tidak lagi dibuat otomatis;
+      //    pertanyaan hanya berasal dari Bank Soal. Data lama di database tidak diubah.
 
       // 4. Menyimpan hasil psikotes
       const testPayload = {
@@ -626,6 +717,28 @@ export default function FormulirAsesmen() {
         }
       }
 
+      // G. Catatan Kesimpulan SDA disimpan paling akhir, setelah data asesmen dan absensi
+      // tersimpan dan sebelum asesmen dikirim. Jika hanya catatan yang gagal, sebutkan
+      // dengan jelas bagian yang sudah tersimpan, dan jangan kirim asesmen ke Kadiv.
+      if (conclusionChanged) {
+        const conclusion = normalizeConclusion(catatanSda);
+        try {
+          await assessmentService.saveConclusion(activeAssessmentId, conclusion);
+        } catch (error) {
+          setFormError(
+            buildConclusionSaveFailureMessage({
+              assessmentId: activeAssessmentId,
+              reason: error.response
+                ? getApiErrorMessage(error, "Gagal menyimpan Catatan Kesimpulan SDA.")
+                : error.message,
+              submitting: status === "submitted",
+            }),
+          );
+          return;
+        }
+        setConclusionState({ status: "ready", saved: conclusion ?? "" });
+      }
+
       // 7. Submit asesmen jika tombol Submit digunakan
       if (status === "submitted") {
         await assessmentService.submit(activeAssessmentId);
@@ -678,15 +791,14 @@ export default function FormulirAsesmen() {
     persistAssessment(e, "submitted");
 
   const handleLogout = async () => {
+    let logoutWarning = "";
     try {
       await logout();
     } catch (error) {
-      window.alert(
-        error.response?.data?.message ||
-          "Logout server gagal; sesi lokal sudah dibersihkan.",
-      );
+      logoutWarning = error.response?.data?.message ||
+          "Logout server gagal; sesi lokal sudah dibersihkan.";
     } finally {
-      navigate("/login", { replace: true });
+      navigate("/login", { replace: true, state: logoutWarning ? { warning: logoutWarning } : undefined });
     }
   };
 
@@ -744,7 +856,7 @@ export default function FormulirAsesmen() {
               </button>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <button type="button" disabled={isSaving} onClick={handleSimpanDraft} style={{ backgroundColor: "white", border: "1px solid #cbd5e1", color: "#334155", padding: "6px 14px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer" }}>
-                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "💾 Simpan Draft" : "Buat / lanjutkan draft"}
+                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "💾 Simpan Draft" : "Buat draft"}
                 </button>
                 <button type="button" disabled={isSaving || employeesLoading} onClick={handleSubmitKeKadiv} style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "6px 16px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer" }}>
                   {isSaving ? "Memproses..." : createdAssessmentId ? "🚀 Submit ke Kadiv" : "Buat draft untuk mulai"}
@@ -757,7 +869,7 @@ export default function FormulirAsesmen() {
               <p style={{ margin: "4px 0 0 0", color: "#64748b", fontSize: "11px" }}>Asesmen baru menggunakan snapshot Question Bank; asesmen lama tetap mengikuti alur penilaian legacy.</p>
             </div>
 
-            {visibleFormError && <p role="alert" style={{ color: "#b91c1c", margin: "0 0 12px" }}>{visibleFormError}</p>}
+            {visibleFormError && <Alert variant="error">{visibleFormError}</Alert>}
             {formSuccess && <p role="status" style={{ color: "#16735a", margin: "0 0 12px" }}>{formSuccess}</p>}
 
             <form onSubmit={handleSubmitKeKadiv} style={{ display: "flex", flexDirection: "column", gap: "16px", width: "100%", boxSizing: "border-box" }}>
@@ -816,7 +928,7 @@ export default function FormulirAsesmen() {
                   {selectedEmployee ? (
                     <>
                       <strong>{selectedEmployee.employee_code || selectedEmployee.id}</strong> &nbsp; {selectedEmployee.name} ({selectedEmployee.position || "-"} • {selectedEmployee.division || "-"})<br />
-                      <span style={{ color: "#7c2d12" }}>{selectedEmployee.education || ""}{selectedEmployee.status ? ` | Status: ${selectedEmployee.status}` : ""}</span>
+                      <span style={{ color: "#7c2d12" }}>{selectedEmployee.education || ""}{selectedEmployee.status ? ` | Status: ${getEmployeeStatusLabel(selectedEmployee.status)}` : ""}</span>
                     </>
                   ) : "Pilih karyawan dari data yang tersedia."}
                 </div>
@@ -830,26 +942,26 @@ export default function FormulirAsesmen() {
                     <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Rekapitulasi kehadiran amil selama masa observasi / evaluasi kerja</span>
                   </div>
                   <span style={{ backgroundColor: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0", padding: "4px 10px", borderRadius: "8px", fontWeight: "bold", fontSize: "11px" }}>
-                    ✓ Persentase Kehadiran: {persentaseKehadiran}%
+                    ✓ Persentase Kehadiran: {formatAttendancePercentage(persentaseKehadiran)}
                   </span>
                 </div>
 
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(90px, 1fr))", gap: "8px", textAlign: "center" }}>
                   <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
                     <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold", marginBottom: "4px" }}>HARI KERJA</span>
-                    <input required min="1" step="1" type="number" value={hariKerja} onChange={(e) => setHariKerja(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
+                    <input required={isAttendanceRequired(assessmentTypeCode)} min="1" step="1" type="number" value={hariKerja} onChange={(e) => setHariKerja(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
                   </div>
                   <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
                     <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold", marginBottom: "4px" }}>HADIR</span>
-                    <input required min="0" step="1" type="number" value={hadir} onChange={(e) => setHadir(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #86efac", backgroundColor: "#f0fdf4", color: "#166534", fontWeight: "bold", borderRadius: "4px", boxSizing: "border-box" }} />
+                    <input required={isAttendanceRequired(assessmentTypeCode)} min="0" step="1" type="number" value={hadir} onChange={(e) => setHadir(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #86efac", backgroundColor: "#f0fdf4", color: "#166534", fontWeight: "bold", borderRadius: "4px", boxSizing: "border-box" }} />
                   </div>
                   <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
                     <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold", marginBottom: "4px" }}>IZIN</span>
-                    <input required min="0" step="1" type="number" value={izin} onChange={(e) => setIzin(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
+                    <input required={isAttendanceRequired(assessmentTypeCode)} min="0" step="1" type="number" value={izin} onChange={(e) => setIzin(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
                   </div>
                   <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
                     <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold", marginBottom: "4px" }}>SAKIT</span>
-                    <input required min="0" step="1" type="number" value={sakit} onChange={(e) => setSakit(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
+                    <input required={isAttendanceRequired(assessmentTypeCode)} min="0" step="1" type="number" value={sakit} onChange={(e) => setSakit(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
                   </div>
                   <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
                     <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold", marginBottom: "4px" }}>CUTI</span>
@@ -860,6 +972,10 @@ export default function FormulirAsesmen() {
                     <input required min="0" step="1" type="number" value={alpa} onChange={(e) => setAlpa(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #fca5a5", backgroundColor: "#fef2f2", color: "#991b1b", borderRadius: "4px", boxSizing: "border-box" }} />
                   </div>
                 </div>
+                <p className="attendance-rate-note" style={{ margin: "10px 0 0", fontSize: "10px", color: "#64748b" }}>
+                  Persentase dihitung otomatis: hadir, izin, sakit, dan dinas luar dihitung masuk.
+                  {savedBusinessTripDays > 0 ? ` Termasuk dinas luar ${savedBusinessTripDays} hari yang sudah tersimpan.` : ""}
+                </p>
               </div>
 
               {createdAssessmentId ? (
@@ -937,39 +1053,6 @@ export default function FormulirAsesmen() {
               </>
               )}
 
-              {/* D. CATATAN WAWANCARA */}
-              <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>D. Catatan Hasil Wawancara Deskriptif</strong>
-                <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "14px" }}>Uraian wawancara mendalam mencakup integritas, nilai AIK, dan kompetensi</span>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "12px" }}>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>KOMITMEN TERHADAP ORGANISASI</label>
-                    <textarea rows="2" placeholder="Kesediaan waktu, loyalitas, dan dedikasi..." value={wawancara.komitmenOrg} onChange={(e) => setWawancara({ ...wawancara, komitmenOrg: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>DESKRIPSI DIRI &amp; MOTIVASI AMIL</label>
-                    <textarea rows="2" placeholder="Kepribadian, karakter, dan motivasi berkhidmat..." value={wawancara.deskripsiDiri} onChange={(e) => setWawancara({ ...wawancara, deskripsiDiri: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PRESTASI, BAKAT &amp; MINAT</label>
-                    <textarea rows="2" placeholder="Pencapaian sebelumnya, keahlian khusus..." value={wawancara.prestasi} onChange={(e) => setWawancara({ ...wawancara, prestasi: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>CARA MENYELESAIKAN MASALAH (PROBLEM SOLVING)</label>
-                    <textarea rows="2" placeholder="Pendekatan dalam menghadapi tekanan kerja..." value={wawancara.problemSolving} onChange={(e) => setWawancara({ ...wawancara, problemSolving: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>KERJASAMA TIM &amp; KOMUNIKASI</label>
-                    <textarea rows="2" placeholder="Kemampuan berkoordinasi dengan sesama amil..." value={wawancara.kerjasama} onChange={(e) => setWawancara({ ...wawancara, kerjasama: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PENGETAHUAN AIK, ZISKA &amp; LAZISMU</label>
-                    <textarea rows="2" placeholder="Pemahaman fiqih zakat dan Kemuhammadiyahan..." value={wawancara.aik} onChange={(e) => setWawancara({ ...wawancara, aik: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                </div>
-              </div>
-
               {/* E. PSIKOTES & KOGNITIF */}
               <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
                 <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>E. Hasil Tes Psikotes &amp; Kognitif</strong>
@@ -995,63 +1078,35 @@ export default function FormulirAsesmen() {
                 </div>
               </div>
 
-              {/* F. BUKTI DOKUMEN PENDUKUNG */}
-              <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
-                  <div>
-                    <strong style={{ color: "#0f172a", fontSize: "13px" }}>F. Bukti / Dokumen Pendukung — draft lokal ({uploadedFiles.length})</strong>
-                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Pilihan berkas hanya ditampilkan di browser dan belum tersimpan di server.</span>
-                  </div>
-                  <label htmlFor="file-upload-input" style={{ backgroundColor: "white", border: "1px solid #cbd5e1", padding: "5px 12px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", color: "#334155" }}>
-                    Pilih Berkas (Draft Lokal)
-                  </label>
-                  <input
-                    id="file-upload-input"
-                    type="file"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files);
-                      const newFileList = files.map((f) => ({
-                        name: f.name,
-                        size: (f.size / (1024 * 1024)).toFixed(1) + " MB",
-                        date: new Date().toISOString().split("T")[0],
-                      }));
-                      setUploadedFiles([...uploadedFiles, ...newFileList]);
-                    }}
-                    style={{ display: "none" }}
-                  />
-                </div>
-
-                {uploadedFiles.length === 0 ? (
-                  <div style={{ border: "2px dashed #cbd5e1", borderRadius: "8px", padding: "20px", textAlign: "center", backgroundColor: "#f8fafc", color: "#64748b", fontSize: "11px" }}>
-                    Belum ada berkas draft lokal. Lampiran belum dapat disimpan bersama asesmen.
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {uploadedFiles.map((file, idx) => (
-                      <div key={idx} style={{ border: "1px solid #e2e8f0", padding: "10px 14px", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#f8fafc", flexWrap: "wrap", gap: "8px" }}>
-                        <div>
-                          <strong style={{ fontSize: "12px", color: "#0f172a", display: "block" }}>📄 {file.name}</strong>
-                          <span style={{ fontSize: "10px", color: "#64748b" }}>{file.size} • {file.date}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setUploadedFiles(uploadedFiles.filter((_, i) => i !== idx))}
-                          style={{ backgroundColor: "#fef2f2", border: "none", color: "#ef4444", borderRadius: "6px", padding: "4px 8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold" }}
-                        >
-                          🗑 Hapus
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {/* F. BUKTI DOKUMEN PENDUKUNG (tersimpan di server; aktif setelah draft dimuat) */}
+              <AssessmentFilesPanel assessmentId={createdAssessmentId} />
 
               {/* G. CATATAN KESIMPULAN REKOMENDASI */}
               <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
                 <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>G. Catatan Kesimpulan &amp; Rekomendasi SDA</strong>
                 <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "10px" }}>Uraian argumen dan rekomendasi resmi untuk pertimbangan Kepala Divisi dan Manager Eksekutif</span>
-                <textarea rows="3" placeholder="Tuliskan catatan pertimbangan SDA..." value={catatanSda} onChange={(e) => setCatatanSda(e.target.value)} style={{ width: "100%", padding: "10px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
+                <textarea
+                  rows="3"
+                  aria-label="Catatan Kesimpulan & Rekomendasi SDA"
+                  placeholder="Tuliskan catatan pertimbangan SDA..."
+                  value={catatanSda}
+                  maxLength={SDA_CONCLUSION_MAX_LENGTH}
+                  disabled={conclusionState.status !== "ready" || isSaving}
+                  onChange={(e) => setCatatanSda(e.target.value)}
+                  style={{ width: "100%", padding: "10px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }}
+                />
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", marginTop: "4px", fontSize: "10px", color: "#64748b", flexWrap: "wrap" }}>
+                  <span role={conclusionState.status === "error" ? "alert" : undefined} style={conclusionState.status === "error" ? { color: "#b91c1c" } : undefined}>
+                    {conclusionState.status === "idle"
+                      ? "Buat atau lanjutkan draft terlebih dahulu untuk mengisi catatan."
+                      : conclusionState.status === "loading"
+                      ? "Memuat catatan yang tersimpan..."
+                      : conclusionState.status === "error"
+                        ? "Catatan yang tersimpan belum berhasil dimuat. Muat ulang halaman sebelum mengubah catatan."
+                        : "Catatan tersimpan saat Anda menyimpan draft atau mengirim ke Kadiv."}
+                  </span>
+                  <span>{formatConclusionLength(catatanSda)}</span>
+                </div>
               </div>
 
               {/* TOMBOL AKSI BAWAH */}
@@ -1060,7 +1115,7 @@ export default function FormulirAsesmen() {
                   Batal
                 </button>
                 <button type="button" disabled={isSaving} onClick={handleSimpanDraft} style={{ backgroundColor: "white", border: "1px solid #cbd5e1", color: "#334155", padding: "8px 20px", borderRadius: "20px", fontWeight: "bold", cursor: "pointer", fontSize: "11px" }}>
-                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "Simpan Sebagai Draft" : "Buat / lanjutkan draft"}
+                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "Simpan Sebagai Draft" : "Buat draft"}
                 </button>
                 <button type="button" onClick={handleSubmitKeKadiv} disabled={isSaving || employeesLoading} style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "8px 24px", borderRadius: "20px", fontWeight: "bold", cursor: "pointer", fontSize: "11px" }}>
                   {isSaving ? "Memproses..." : createdAssessmentId ? "Submit Penilaian ke Kadiv" : "Buat draft untuk mulai"}

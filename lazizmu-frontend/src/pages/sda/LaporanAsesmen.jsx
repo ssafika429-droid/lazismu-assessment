@@ -8,6 +8,7 @@ import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function LaporanAsesmen() {
   const navigate = useNavigate();
@@ -39,11 +40,10 @@ export default function LaporanAsesmen() {
 
   const averageScore = useMemo(() => {
     const scores = laporanData
-      .filter((item) => item.skor !== null && item.skor !== undefined && item.skor !== "")
-      .map((item) => Number(item.skor))
-      .filter(Number.isFinite);
+      .map((item) => item.skorNumerik)
+      .filter((value) => value !== null && value !== undefined && Number.isFinite(value));
     return scores.length
-      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)} / 10`
+      ? `${(scores.reduce((total, score) => total + score, 0) / scores.length).toFixed(2)}%`
       : "—";
   }, [laporanData]);
   const averageAttendance = useMemo(() => {
@@ -66,7 +66,9 @@ export default function LaporanAsesmen() {
         "ID Karyawan",
         "Nama Amil",
         "Jenis Asesmen",
-        "Skor",
+        "Skor Resmi (%)",
+        "Total Mentah",
+        "Rata-rata Pendukung",
         "Kehadiran",
         "Review Kadiv",
         "Approval Manager",
@@ -78,7 +80,9 @@ export default function LaporanAsesmen() {
         item.uniqueId,
         item.nama,
         item.jenis,
-        `${item.skor} ${item.persentase}`,
+        item.skorNumerik,
+        item.totalMentah,
+        item.rataRata,
         item.kehadiran,
         item.reviewKadiv,
         item.approvalManager,
@@ -275,7 +279,7 @@ export default function LaporanAsesmen() {
           {/* CONTAINER KONTEN UTAMA */}
           <div className="report-page-content" style={{ padding: "16px 20px", width: "100%", boxSizing: "border-box" }}>
             {laporanDataLoading && <p role="status">Memuat laporan asesmen...</p>}
-            {laporanDataError && <p role="alert" style={{ color: "#b91c1c" }}>{laporanDataError}</p>}
+            {laporanDataError && <Alert variant="error">{laporanDataError}</Alert>}
             
             {/* HEADER KARTU HALAMAN */}
             <div className="report-header" style={{ backgroundColor: "white", borderRadius: "10px", padding: "10px 10px", border: "1px solid #e2e8f0", marginBottom: "15px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -296,7 +300,7 @@ export default function LaporanAsesmen() {
               >
                 {isExporting ? "Menyiapkan ekspor..." : "📥 Export Laporan ke Excel"}
               </button>
-              {exportError && <p role="alert" style={{ flexBasis: "100%", color: "#b91c1c" }}>{exportError}</p>}
+              {exportError && <Alert variant="error" style={{ flexBasis: "100%" }}>{exportError}</Alert>}
             </div>
 
             {/* 3 KARTU STATISTIK */}
@@ -359,6 +363,7 @@ export default function LaporanAsesmen() {
                 <option value="REKRUTMEN">Rekrutmen</option>
                 <option value="STUDI_KONTRAK">Karyawan Kontrak</option>
                 <option value="PROMOSI_KADIV">Promosi Kadiv</option>
+                <option value="PROMOSI_MANAGER">Promosi Manager</option>
               </select>
               <select
                 className="report-filter-select"
@@ -415,7 +420,7 @@ export default function LaporanAsesmen() {
                         </td>
                         <td style={{ padding: "8px 10px", whiteSpace: "nowrap" }}>
                           <div style={{ fontWeight: "bold", color: "#0f172a" }}>{item.skor}</div>
-                          <div style={{ fontSize: "9px", color: "#64748b" }}>{item.persentase}</div>
+                          <div style={{ fontSize: "9px", color: "#64748b" }}>{item.detailMentah}</div>
                         </td>
                         <td style={{ padding: "8px 10px", fontWeight: "bold", color: "#16a34a" }}>{item.kehadiran}</td>
                         <td style={{ padding: "8px 10px", color: item.reviewKadiv === "DISETUJUI" ? "#16a34a" : item.reviewKadiv === "PERLU_REVISI" ? "#dc2626" : "#b45309", fontWeight: "bold", fontSize: "10px" }}>
@@ -468,11 +473,6 @@ export default function LaporanAsesmen() {
                         <span style={{ display: "block", color: "#64748b", fontSize: "10px", marginBottom: "3px" }}>ID Asesmen</span>
                         <strong style={{ color: "#0f172a", fontSize: "13px", overflowWrap: "anywhere" }}>{item.id}</strong>
                       </div>
-                      {!laporanDataLoading && !laporanDataError && laporanData.length === 0 && (
-                        <p role="status" className="report-empty-mobile" style={{ color: "#64748b" }}>
-                          Tidak ada laporan asesmen untuk filter yang dipilih.
-                        </p>
-                      )}
                       <span style={{ border: `1px solid ${badge.border}`, backgroundColor: badge.bg, color: badge.color, padding: "4px 9px", borderRadius: "8px", fontWeight: "bold", fontSize: "10px", display: "inline-block", overflowWrap: "anywhere" }}>
                         ● {item.status}
                       </span>
@@ -494,7 +494,7 @@ export default function LaporanAsesmen() {
                       <div className="report-card-detail">
                         <span style={{ display: "block", color: "#64748b", fontSize: "10px", marginBottom: "3px" }}>Skor</span>
                         <strong style={{ display: "block", color: "#0f172a" }}>{item.skor ?? "—"}</strong>
-                        <span style={{ color: "#64748b", fontSize: "10px" }}>{item.persentase ?? "—"}</span>
+                        <span style={{ color: "#64748b", fontSize: "10px" }}>{item.detailMentah || "—"}</span>
                       </div>
                       <div className="report-card-detail">
                         <span style={{ display: "block", color: "#64748b", fontSize: "10px", marginBottom: "3px" }}>Kehadiran</span>
@@ -532,6 +532,11 @@ export default function LaporanAsesmen() {
                   </article>
                 );
               })}
+              {!laporanDataLoading && !laporanDataError && laporanData.length === 0 && (
+                <p role="status" className="report-empty-mobile" style={{ color: "#64748b" }}>
+                  Tidak ada laporan asesmen untuk filter yang dipilih.
+                </p>
+              )}
             </div>
 
             <PaginationControls

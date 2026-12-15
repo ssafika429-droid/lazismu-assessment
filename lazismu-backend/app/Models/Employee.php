@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['employee_code', 'name', 'position', 'division_id', 'start_date', 'phone', 'email', 'education', 'gender', 'notes'])]
 class Employee extends Model
@@ -29,6 +30,14 @@ class Employee extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Akun login milik pegawai ini (paling banyak satu; dijamin UNIQUE users.employee_id).
+     */
+    public function account(): HasOne
+    {
+        return $this->hasOne(User::class, 'employee_id');
     }
 
     public function assessments(): HasMany

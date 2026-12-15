@@ -950,6 +950,162 @@
   }
 }
 
+/* Pemilih soal dari Bank Soal pada konfigurasi DRAFT */
+.qb-active-version {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #e8f5ef;
+  color: #16735a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.qb-picker {
+  margin: 16px 0;
+  padding: 15px;
+  border: 1px solid #d6e5de;
+  border-radius: 10px;
+  background: #fbfdfc;
+}
+
+.qb-picker__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.qb-picker__heading h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.qb-picker__heading span {
+  color: #586e73;
+  font-size: 12px;
+}
+
+.qb-filters--picker {
+  margin-bottom: 12px;
+}
+
+.qb-picker__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.qb-picker__list {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.qb-picker__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid #e3ece8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.qb-picker__row.is-selected {
+  border-color: #16735a;
+  box-shadow: 0 0 0 2px rgba(22, 115, 90, 0.15);
+}
+
+.qb-picker__row.is-used {
+  background: #f4f6f5;
+}
+
+.qb-picker__text {
+  min-width: 0;
+}
+
+.qb-picker__text p {
+  margin: 0 0 2px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.qb-picker__text small {
+  color: #586e73;
+  font-size: 11px;
+}
+
+.qb-picker__row > button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+.qb-picker .qb-add-item {
+  margin: 0;
+  border-radius: 8px;
+}
+
+.qb-add-item__prompt {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.qb-confirm {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #f1c7bd;
+  border-radius: 8px;
+  background: #fff5f2;
+  font-size: 12px;
+}
+
+.qb-confirm p {
+  margin: 0 0 8px;
+  color: #7a2e1f;
+}
+
+.qb-confirm div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qb-danger-button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #a23d2b;
+  border-radius: 8px;
+  background: #a23d2b;
+  color: #ffffff;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.qb-danger-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .qb-picker__body {
+    grid-template-columns: 1fr;
+  }
+
+  .qb-picker__list {
+    max-height: 280px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qb-shell *,
   .qb-shell *::before,
@@ -957,4 +1113,477 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ===== Kelola Asesmen: alur 3 langkah, Bank Soal, dan Susun Soal Asesmen ===== */
+.qb-text-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #c7d3cf;
+  border-radius: 2px;
+  background: #fff;
+  color: #335159;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qb-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -8px 0 18px;
+}
+
+.qb-flow button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #d5e0dc;
+  background: #fff;
+  color: #40585f;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qb-flow button span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #edf2f0;
+  color: #315b51;
+  font-size: 11px;
+}
+
+.qb-flow button.is-current {
+  border-color: #fc6c0d;
+  color: #17333a;
+  cursor: default;
+}
+
+.qb-flow button.is-current span {
+  background: #fc6c0d;
+  color: #fff;
+}
+
+.qb-note {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid #fc6c0d;
+  background: #fff8f2;
+  color: #5a4232;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.qb-type-chooser {
+  margin-bottom: 18px;
+  padding: 16px 20px;
+}
+
+.qb-type-chooser h2 {
+  margin: 0 0 10px;
+  color: #18343b;
+  font-size: 15px;
+}
+
+.qb-type-chooser__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qb-type-chooser__options button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #c7d3cf;
+  background: #fff;
+  color: #335159;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qb-type-chooser__options button.is-selected {
+  border-color: #16735a;
+  background: #e7f2ee;
+  color: #12503f;
+  box-shadow: inset 0 0 0 1px #16735a;
+}
+
+.qb-type-chooser__options button.is-unavailable {
+  border-style: dashed;
+  background: #f4f6f5;
+  color: #7a898d;
+  cursor: not-allowed;
+}
+
+.qb-type-chooser__options button small {
+  color: #8c4a17;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.qb-type-chooser__note {
+  margin: 10px 0 0;
+  color: #6d7f83;
+  font-size: 12px;
+}
+
+.qb-config-summary {
+  margin: 12px 0 0;
+  color: #40585f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.qb-readiness {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #d6e5de;
+  background: #fbfdfc;
+}
+
+.qb-readiness__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.qb-readiness__heading h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.qb-readiness ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qb-readiness li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  font-size: 12px;
+}
+
+.qb-readiness li svg {
+  margin-top: 2px;
+}
+
+.qb-readiness li.is-passed svg {
+  color: #16735a;
+}
+
+.qb-readiness li.is-failed svg {
+  color: #b23a2a;
+}
+
+.qb-readiness li strong {
+  display: block;
+  color: #203c42;
+}
+
+.qb-readiness li small {
+  display: block;
+  margin-top: 2px;
+  color: #63777c;
+  overflow-wrap: anywhere;
+}
+
+.qb-readiness__note {
+  margin: 10px 0 0;
+  color: #6d7f83;
+  font-size: 11px;
+}
+
+.qb-indicator-groups {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.qb-indicator-group {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid #d5e0dc;
+  border-left: 4px solid #16735a;
+  background: #fff;
+}
+
+.qb-indicator-groups .qb-indicator-group {
+  margin-top: 0;
+}
+
+.qb-indicator-group.is-incomplete {
+  border-left-color: #d97a2b;
+}
+
+.qb-indicator-group--extra {
+  border-left-color: #8aa29a;
+}
+
+.qb-indicator-group__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qb-indicator-group__heading h3 {
+  margin: 0;
+  color: #18343b;
+  font-size: 15px;
+}
+
+.qb-indicator-group__heading p {
+  margin: 4px 0 0;
+  max-width: 560px;
+  color: #667a7f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.qb-indicator-group__facts {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+}
+
+.qb-indicator-group__facts div {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+
+.qb-indicator-group__facts dt {
+  color: #6d7f83;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.qb-indicator-group__facts dd {
+  margin: 0;
+  color: #18343b;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.qb-indicator-group .qb-inline-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qb-group-items {
+  display: grid;
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qb-group-item {
+  padding: 12px 0;
+  border-top: 1px solid #e8eeeb;
+}
+
+.qb-group-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+  color: #62777b;
+  font-size: 11px;
+}
+
+.qb-type-tag--text {
+  background: #eef0f6;
+  color: #3f4f7a;
+}
+
+.qb-order-badge {
+  color: #6d7f83;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.qb-group-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px dashed #16735a;
+  background: #f5faf8;
+  color: #16735a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.qb-picker__hint {
+  margin: 0 0 10px;
+  color: #586e73;
+  font-size: 12px;
+}
+
+.qb-picker__footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.qb-order-panel {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e3ece8;
+}
+
+.qb-order-panel summary,
+.qb-glossary summary {
+  color: #335159;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.qb-glossary {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e8eeeb;
+}
+
+.qb-glossary dl {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.qb-glossary dt {
+  margin-top: 8px;
+  color: #203c42;
+  font-weight: 750;
+}
+
+.qb-glossary dd {
+  margin: 2px 0 0;
+  color: #63777c;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .qb-indicator-group__facts div {
+    text-align: left;
+  }
+
+  .qb-flow button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Kelola Asesmen per objek: komponen tersemat, pemakaian soal, dan langkah Periksa & Terbitkan */
+.qb-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.qb-note--warning {
+  border-left-color: #d97706;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.qb-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qb-usage li {
+  padding: 2px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+}
+
+.qb-usage li.is-current {
+  border-color: #fdba74;
+  background: #fff7ed;
+  color: #c2410c;
+  font-weight: 600;
+}
+
+.qb-usage li.qb-usage__empty {
+  border-style: dashed;
+}
+
+.qb-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.qb-preview-group + .qb-preview-group {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.qb-preview-group h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.qb-preview-group h3 small,
+.qb-preview-group li small {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.qb-preview-group ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.qb-version-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
 }

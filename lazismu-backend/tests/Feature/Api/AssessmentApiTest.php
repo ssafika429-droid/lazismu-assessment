@@ -610,26 +610,59 @@ class AssessmentApiTest extends TestCase
         ]);
     }
 
-    public function test_sda_receives_409_when_assessment_delete_is_blocked_for_history(): void
+    public function test_sda_can_delete_a_never_submitted_draft_and_its_contents(): void
     {
         $sda = $this->createActor();
-        $assessment = $this->createAssessmentFor(
-            $sda,
-            $this->createEmployee(),
-            $this->createType(),
-        );
+        $assessment = $this->createAssessmentFor($sda, $this->createEmployee(), $this->createType());
 
         $this->actingAs($sda, 'sanctum')
             ->deleteJson('/api/assessments/'.$assessment->id)
-            ->assertConflict()
-            ->assertJsonPath(
-                'message',
-                'Asesmen tidak dapat dihapus karena riwayat dan data terkait harus dipertahankan.',
-            )
-            ->assertJsonMissingPath('data');
+            ->assertOk()
+            ->assertJsonPath('message', 'Draft asesmen berhasil dihapus.');
 
+        $this->assertDatabaseMissing('assessments', ['id' => $assessment->id]);
+        $this->assertDatabaseMissing('assessment_histories', ['assessment_id' => $assessment->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'assessment.draft_deleted', 'record_id' => $assessment->id]);
+    }
+
+    public function test_assessment_that_was_ever_submitted_cannot_be_deleted(): void
+    {
+        $sda = $this->createActor();
+        $assessment = $this->createAssessmentFor($sda, $this->createEmployee(), $this->createType());
+
+        foreach (['REVIEW_KADIV', 'PERLU_REVISI', 'REVIEW_MANAGER', 'DISETUJUI', 'DITOLAK', 'SELESAI'] as $status) {
+            $assessment->forceFill(['status' => $status])->save();
+
+            $this->actingAs($sda, 'sanctum')
+                ->deleteJson('/api/assessments/'.$assessment->id)
+                ->assertConflict()
+                ->assertJsonMissingPath('data');
+
+            $this->assertDatabaseHas('assessments', ['id' => $assessment->id, 'status' => $status]);
+            $this->assertDatabaseHas('assessment_histories', ['assessment_id' => $assessment->id]);
+        }
+    }
+
+    public function test_draft_with_submission_history_is_protected_and_resource_flags_deletability(): void
+    {
+        $sda = $this->createActor();
+        $assessment = $this->createAssessmentFor($sda, $this->createEmployee(), $this->createType());
+
+        $this->actingAs($sda, 'sanctum')
+            ->getJson('/api/assessments/'.$assessment->id)
+            ->assertOk()
+            ->assertJsonPath('data.is_deletable', true)
+            ->assertJsonPath('data.delete_block_reason', null);
+
+        $assessment->forceFill(['submitted_at' => now()])->save();
+
+        $this->actingAs($sda, 'sanctum')
+            ->getJson('/api/assessments/'.$assessment->id)
+            ->assertJsonPath('data.is_deletable', false);
+        $this->actingAs($sda, 'sanctum')
+            ->deleteJson('/api/assessments/'.$assessment->id)
+            ->assertConflict();
         $this->assertDatabaseHas('assessments', ['id' => $assessment->id]);
-        $this->assertDatabaseHas('assessment_histories', ['assessment_id' => $assessment->id]);
     }
 
     public function test_non_sda_roles_cannot_delete_assessments_or_change_their_history(): void
@@ -688,7 +721,7 @@ class AssessmentApiTest extends TestCase
         $sda = $this->createActor();
 
         $this->actingAs($sda, 'sanctum')
-            ->getJson('/api/assessments?assessment_type=PROMOSI_MANAGER')
+            ->getJson('/api/assessments?assessment_type=PROMOSI_DIREKTUR')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('assessment_type');
     }

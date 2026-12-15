@@ -3,11 +3,19 @@ import { useNavigate } from "react-router-dom";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
-import { assessmentService, employeeService, getApiErrorMessage } from "../../services/api";
+import {
+  assessmentParticipantService,
+  assessmentService,
+  employeeService,
+  getApiErrorMessage,
+} from "../../services/api";
+import { PARTICIPANT_SCOPES } from "../../services/participantScope";
+import { uniqueStatusLabels } from "../../services/employeeStatus";
 import useApiList, {
-  fetchApiListTotal,
+  fetchAssessmentSummary,
   normalizeAssessmentRecord,
 } from "../../services/useApiList";
+import Alert from "../../components/Alert";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -18,6 +26,8 @@ export default function Dashboard() {
   const [employeeCount, setEmployeeCount] = useState(null);
   const [employeeCountLoading, setEmployeeCountLoading] = useState(true);
   const [employeeCountError, setEmployeeCountError] = useState("");
+  const [pendingParticipants, setPendingParticipants] = useState(null);
+  const [pendingParticipantsError, setPendingParticipantsError] = useState("");
 
   const assessmentQuery = useApiList(assessmentService.list, {}, normalizeAssessmentRecord);
   const assessmentTerbaru = [...assessmentQuery.data].sort((a, b) =>
@@ -53,25 +63,14 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    const statuses = [
-      "DRAFT",
-      "PERLU_REVISI",
-      "REVIEW_KADIV",
-      "REVIEW_MANAGER",
-      "DISETUJUI",
-      "SELESAI",
-    ];
-
-    Promise.all(statuses.map((status) =>
-      fetchApiListTotal(assessmentService.list, { status }),
-    ))
-      .then(([draft, revision, reviewKadiv, reviewManager, approved, completed]) => {
+    fetchAssessmentSummary(assessmentService.summary)
+      .then((counts) => {
         if (active) {
           setAssessmentCounts({
-            draftRevision: draft + revision,
-            reviewKadiv,
-            reviewManager,
-            completed: approved + completed,
+            draftRevision: counts.byStatus("DRAFT") + counts.byStatus("PERLU_REVISI"),
+            reviewKadiv: counts.byStatus("REVIEW_KADIV"),
+            reviewManager: counts.byStatus("REVIEW_MANAGER"),
+            completed: counts.byStatus("DISETUJUI") + counts.byStatus("SELESAI"),
           });
         }
       })
@@ -80,6 +79,30 @@ export default function Dashboard() {
       })
       .finally(() => {
         if (active) setCountsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Jumlah karyawan yang otomatis masuk cakupan penilaian tetapi belum memiliki asesmen.
+  useEffect(() => {
+    let active = true;
+    Promise.all(PARTICIPANT_SCOPES.map((scope) =>
+      assessmentParticipantService
+        .list({ assessment_type: scope.code, state: "not_started", per_page: 1 })
+        .then((response) => [scope.code, Number(response.data?.summary?.not_started ?? 0)]),
+    ))
+      .then((entries) => {
+        if (active) setPendingParticipants(Object.fromEntries(entries));
+      })
+      .catch((error) => {
+        if (active) {
+          setPendingParticipantsError(
+            getApiErrorMessage(error, "Ringkasan peserta otomatis belum dapat dimuat."),
+          );
+        }
       });
 
     return () => {
@@ -238,7 +261,39 @@ export default function Dashboard() {
               ))}
             </div>
 
-            {dashboardError && <p className="sda-dashboard-state" role="alert" style={{ color: "#b91c1c" }}>{dashboardError}</p>}
+            {/* Peserta otomatis yang belum dinilai */}
+            <section aria-labelledby="sda-pending-participants" style={{ backgroundColor: "white", borderRadius: "10px", border: "1px solid #e2e8f0", padding: "16px", marginBottom: "20px", boxSizing: "border-box" }}>
+              <h3 id="sda-pending-participants" style={{ margin: "0 0 4px 0", fontSize: "13px", color: "#0f172a" }}>Peserta Otomatis Belum Dinilai</h3>
+              <p style={{ margin: "0 0 12px 0", fontSize: "11px", color: "#64748b" }}>
+                Dihitung otomatis dari status karyawan di Data Karyawan. Klik untuk membuka daftar peserta.
+              </p>
+              {pendingParticipantsError ? (
+                <p style={{ margin: 0, fontSize: "11px", color: "#b91c1c" }}>{pendingParticipantsError}</p>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "10px" }}>
+                  {PARTICIPANT_SCOPES.map((scope) => (
+                    <button
+                      key={scope.code}
+                      type="button"
+                      onClick={() => navigate(scope.path)}
+                      aria-label={`Buka peserta ${scope.label}`}
+                      style={{ textAlign: "left", backgroundColor: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "10px", padding: "12px", cursor: "pointer" }}
+                    >
+                      <span style={{ display: "block", fontSize: "10px", fontWeight: "bold", color: "#9a3412", textTransform: "uppercase" }}>{scope.label}</span>
+                      <span style={{ display: "block", fontSize: "22px", fontWeight: "bold", color: "#0f172a" }}>
+                        {pendingParticipants ? pendingParticipants[scope.code] : "—"}
+                      </span>
+                      <span style={{ fontSize: "10px", color: "#64748b" }}>{uniqueStatusLabels(scope.statuses).join(" / ")}</span>
+                      {!scope.assessmentAvailable && (
+                        <span style={{ display: "block", fontSize: "10px", color: "#b45309", marginTop: "2px" }}>Jenis asesmen belum tersedia</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {dashboardError && <Alert variant="error">{dashboardError}</Alert>}
             {isLoading && <p className="sda-dashboard-state" role="status">Memuat dashboard...</p>}
 
             {/* Tabel Assessment */}

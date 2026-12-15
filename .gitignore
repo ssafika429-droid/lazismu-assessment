@@ -1,16 +1,18 @@
-﻿.env
+.env
 .env.*
 !.env.example
 node_modules/
 vendor/
-storage/logs/
-storage/framework/cache/
-storage/framework/sessions/
-storage/framework/testing/
-storage/framework/views/
-bootstrap/cache/
 database-backups/
 *.sql.backup
 *_backup.sql
 *_original_backup.sql
+lazismu_assessment_revised.sql
 *.bak
+lazismu-backend/prepare-qa-accounts.php
+lazismu-backend/restore_assessment_types.php
+deploy/db-inspect/hasil/
+
+# Local runtime files and temporary backups
+/lazismu-backend/storage/framework/sessions/*
+*.bak*

@@ -6,6 +6,7 @@ import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import PaginationControls from "../../components/PaginationControls";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function PromosiKadiv() {
   const navigate = useNavigate();
@@ -94,6 +95,7 @@ export default function PromosiKadiv() {
                       <th style={{ padding: "10px 12px" }}>Kandidat Amil</th>
                       <th style={{ padding: "10px 12px" }}>Unique ID</th>
                       <th style={{ padding: "10px 12px" }}>Posisi Saat Ini</th>
+                      <th style={{ padding: "10px 12px" }}>Jabatan Tujuan</th>
                       <th style={{ padding: "10px 12px" }}>Divisi</th>
                       <th style={{ padding: "10px 12px" }}>Tgl Pengajuan</th>
                       <th style={{ padding: "10px 12px" }}>Review Kadiv</th>
@@ -103,14 +105,15 @@ export default function PromosiKadiv() {
                     </tr>
                   </thead>
                   <tbody>
-                    {isLoading && <tr><td colSpan="9" style={{ padding: 14 }}>Memuat data promosi...</td></tr>}
-                    {error && <tr><td colSpan="9" role="alert" style={{ padding: 14, color: "#b91c1c" }}>{error}</td></tr>}
-                    {!isLoading && !error && promotionRecords.length === 0 && <tr><td colSpan="9" style={{ padding: 14, textAlign: "center" }}>Tidak ada data promosi.</td></tr>}
+                    {isLoading && <tr><td colSpan="10" style={{ padding: 14 }}>Memuat data promosi...</td></tr>}
+                    {error && <tr><td colSpan="10"><Alert variant="error">{error}</Alert></td></tr>}
+                    {!isLoading && !error && promotionRecords.length === 0 && <tr><td colSpan="10" style={{ padding: 14, textAlign: "center" }}>Tidak ada data promosi.</td></tr>}
                     {promotionRecords.map((item) => (
                       <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                         <td style={{ padding: "12px" }}><strong style={{ display: "block", color: "#0f172a" }}>{item.nama}</strong></td>
                         <td style={{ padding: "12px", color: "#c2410c", fontWeight: "bold" }}>{item.uniqueId}</td>
                         <td style={{ padding: "12px", color: "#334155" }}>{item.posisiLama}</td>
+                        <td style={{ padding: "12px", color: "#2563eb", fontWeight: "bold" }}>{item.posisiBaru || "Belum diisi"}</td>
                         <td style={{ padding: "12px", color: "#334155" }}>{item.divisi}</td>
                         <td style={{ padding: "12px", color: "#475569" }}>{item.tglSubmit}</td>
                         <td style={{ padding: "12px", color: "#16a34a", fontWeight: "bold" }}>{item.review_status || "—"}</td>

@@ -5,6 +5,7 @@ import { assessmentService } from "../../services/api";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
 import "../../styles/global.css";
+import Alert from "../../components/Alert";
 
 export default function PengajuanPromosiKadiv() {
   const navigate = useNavigate();
@@ -81,7 +82,7 @@ export default function PengajuanPromosiKadiv() {
                   </thead>
                   <tbody>
                     {isLoading && <tr><td colSpan="7" style={{ padding: 12 }}>Memuat usulan promosi...</td></tr>}
-                    {error && <tr><td colSpan="7" role="alert" style={{ padding: 12, color: "#b91c1c" }}>{error}</td></tr>}
+                    {error && <tr><td colSpan="7"><Alert variant="error">{error}</Alert></td></tr>}
                     {!isLoading && !error && daftarPromosi.length === 0 && <tr><td colSpan="7" style={{ padding: 12, textAlign: "center" }}>Tidak ada usulan promosi.</td></tr>}
                     {daftarPromosi.map((item) => (
                       <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>

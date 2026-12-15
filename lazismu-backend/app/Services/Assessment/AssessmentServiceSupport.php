@@ -303,7 +303,12 @@ abstract class AssessmentServiceSupport
                 ]);
             }
 
-            $groups[$indicatorId]['score_units'] += $answerUnits;
+            // Normalisasi ke skala indikator: jawaban pada skala soal berbeda (mis. 1–5 dan 1–10) tidak boleh
+            // dirata-rata mentah. Bila skala soal sama dengan skala indikator, nilainya tidak berubah.
+            $indicatorMaximumUnits = $this->decimalToUnits($metadata['scale_max'], 2);
+            $groups[$indicatorId]['score_units'] += $questionMaximumUnits === $indicatorMaximumUnits
+                ? $answerUnits
+                : (int) round($answerUnits * $indicatorMaximumUnits / $questionMaximumUnits);
             $groups[$indicatorId]['answer_count']++;
         }
 

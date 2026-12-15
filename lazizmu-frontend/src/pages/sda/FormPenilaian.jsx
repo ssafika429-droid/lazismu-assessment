@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import AssessmentQuestionnairePanel from "../../components/AssessmentQuestionnairePanel";
-import PublishedQuestionBankPreview from "../../components/PublishedQuestionBankPreview";
+import AssessmentFilesPanel from "../../components/AssessmentFilesPanel";
+import PenilaianSections from "../../components/PenilaianSections";
+import { FormToc } from "./kelola/shared";
+import PenilaianLanding from "./PenilaianLanding";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
+import { getApiErrorItems } from "../../services/apiErrors";
+import Alert from "../../components/Alert";
 import "../../styles/global.css";
+import "../../styles/question-bank.css";
+import "../../styles/kelola-asesmen.css";
 import {
   assessmentService,
   employeeService,
@@ -20,12 +27,40 @@ import {
 } from "../../services/assessmentContract";
 import { runExclusiveSubmission } from "../../services/submissionGuard.js";
 import usePublishedQuestionBank from "../../hooks/usePublishedQuestionBank";
+import { findAssessmentObjectByCode, kelolaPathFor } from "../../services/assessmentObjects";
+import { getParticipantScope } from "../../services/participantScope";
+import { getEmployeeStatusLabel, uniqueStatusLabels } from "../../services/employeeStatus";
+import {
+  buildAttendancePayload,
+  calculateAttendancePercentage,
+  formatAttendancePercentage,
+  isAttendanceRequired,
+  readSavedAttendance,
+  shouldSkipAttendance,
+  validateAttendancePercentage,
+} from "../../services/attendance";
+import {
+  SDA_CONCLUSION_MAX_LENGTH,
+  buildConclusionSaveFailureMessage,
+  formatConclusionLength,
+  hasConclusionChanged,
+  normalizeConclusion,
+  readSavedConclusion,
+} from "../../services/sdaConclusion";
 
+// Halaman /penilaian: mulai dari layar pemilihan tindakan. Komponen formulir (beserta seluruh
+// pemuatan data dan state-nya) baru dirender setelah pengguna memilih tindakan.
 export default function FormPenilaian() {
+  const [action, setAction] = useState(null);
+  if (!action) return <PenilaianLanding onChoose={setAction} />;
+  return <PenilaianForm action={action} />;
+}
+
+function PenilaianForm({ action }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const selectedAmilFromState = location.state?.amil || {};
+  const selectedAmilFromState = action.record || {};
   const initialEmployeeId =
     selectedAmilFromState.employee?.id ??
     selectedAmilFromState.employee_id ??
@@ -41,45 +76,67 @@ export default function FormPenilaian() {
   );
   // STATE WAJIB UNTUK TOMBOL GARIS TIGA (HAMBURGER)
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState([]);
-  const [employees, setEmployees] = useState([]);
-  const [employeesLoading, setEmployeesLoading] = useState(true);
+  // Asesmen yang sudah ada (Edit/Lanjutkan/Perbaiki) memakai peserta dari datanya sendiri:
+  // daftar karyawan tidak perlu diambil dari server dan tidak ada yang perlu ditunggu.
+  const isNewAction = action.kind === "new";
+  const openedEmployee = !isNewAction ? action.record?.employee : null;
+  const [employees, setEmployees] = useState(() => (openedEmployee?.id != null ? [{
+    ...openedEmployee,
+    name: openedEmployee.name || openedEmployee.nama || "",
+    position: openedEmployee.position || "",
+    division: openedEmployee.division?.name || openedEmployee.division_name || "",
+  }] : []));
+  const [employeesLoading, setEmployeesLoading] = useState(() => isNewAction || openedEmployee?.id == null);
   const [employeeSearch, setEmployeeSearch] = useState(initialEmployeeSearch);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
+  const [formIssues, setFormIssues] = useState([]);
+  // Bagian yang bermasalah setelah validasi; dipakai untuk penanda merah (aria-invalid) pada field.
+  const [issueKeys, setIssueKeys] = useState([]);
+  // Beberapa pesan validasi (HTTP 422) dari server, ditampilkan sebagai daftar.
+  const [serverErrorItems, setServerErrorItems] = useState([]);
   const [assessmentMode, setAssessmentMode] = useState(null);
   const questionnaireRef = useRef(null);
   const requiresQuestionBankRef = useRef(false);
   const submissionLock = useRef(false);
+  const prefetchedAssessmentRef = useRef(null);
   const [createdAssessmentId, setCreatedAssessmentId] = useState(null);
+  // Status asesmen yang sedang diisi (DRAFT atau PERLU_REVISI); menentukan kewajiban "Alasan revisi".
+  const [editableStatus, setEditableStatus] = useState("DRAFT");
+  // Asesmen DRAFT/PERLU_REVISI yang sudah ada untuk peserta+jenis terpilih (menentukan label tombol awal).
+  const [existingLookup, setExistingLookup] = useState({ key: "", value: null });
+  const [loadedAssessment, setLoadedAssessment] = useState(null);
+  const [editLoadState, setEditLoadState] = useState(
+    ["DRAFT", "PERLU_REVISI"].includes(selectedAmilFromState.status) && selectedAmilFromState.assessment_code ? "loading" : "idle",
+  );
 
   const [pilihAmil, setPilihAmil] = useState(
     /^\d+$/.test(String(initialEmployeeId))
       ? String(initialEmployeeId)
       : "",
   );
-  const requestedAssessmentType = location.state?.assessmentType;
-  const [jenisAsesmen, setJenisAsesmen] = useState(
-    requestedAssessmentType
-      ? getAssessmentTypeCode(requestedAssessmentType)
-      : "REKRUTMEN",
-  );
+  const requestedAssessmentType = action.typeLocked ? action.typeCode : undefined;
+  const [jenisAsesmen, setJenisAsesmen] = useState(getAssessmentTypeCode(action.typeCode));
   const returnTo = location.state?.from || (
     jenisAsesmen === "STUDI_KONTRAK"
       ? "/karyawan-kontrak"
       : jenisAsesmen === "PROMOSI_KADIV"
         ? "/promosi-kadiv"
-        : "/rekrutmen"
+        : jenisAsesmen === "PROMOSI_MANAGER"
+          ? "/promosi-manager"
+          : "/rekrutmen"
   );
   const assessmentTypeCode = getAssessmentTypeCode(jenisAsesmen);
+  const employeeScope = getParticipantScope(assessmentTypeCode);
   const {
     configuration: publishedConfiguration,
     status: publishedConfigurationStatus,
     assessmentTypeId: publishedAssessmentTypeId,
     assessmentTypes,
+    httpStatus: publishedConfigurationHttpStatus,
     reload: reloadPublishedConfiguration,
-  } = usePublishedQuestionBank(jenisAsesmen);
+  } = usePublishedQuestionBank(jenisAsesmen, { enabled: isNewAction });
   const selectedAssessmentType = assessmentTypes.find(
     (type) => type.code === assessmentTypeCode,
   );
@@ -95,13 +152,15 @@ export default function FormPenilaian() {
   const indicatorError = hasCurrentIndicatorQuery ? indicatorQuery.error : "";
   const [periodePenilaian, setPeriodePenilaian] = useState("");
 
-  const [periodeAbsensi, setPeriodeAbsensi] = useState("");
   const [hariKerja, setHariKerja] = useState("");
   const [hadir, setHadir] = useState("");
   const [izin, setIzin] = useState("");
   const [sakit, setSakit] = useState("");
   const [cuti, setCuti] = useState("");
   const [alpa, setAlpa] = useState("");
+  // Dinas Luar tidak punya isian di formulir; nilainya dibaca dari data absensi yang
+  // sudah tersimpan agar ikut dihitung dan tidak tertimpa 0 saat disimpan ulang.
+  const [savedBusinessTripDays, setSavedBusinessTripDays] = useState(0);
 
   const [indicatorScores, setIndicatorScores] = useState({});
 
@@ -114,6 +173,9 @@ export default function FormPenilaian() {
     aik: ""
   });
 
+  // Catatan wawancara bawaan lama hanya ditampilkan bila asesmen ini sudah punya isi tersimpan.
+  const [hasLegacyInterview, setHasLegacyInterview] = useState(false);
+
   const [psikotes, setPsikotes] = useState({
     disc: "",
     kreaplin: "",
@@ -122,6 +184,9 @@ export default function FormPenilaian() {
   });
 
   const [catatanSda, setCatatanSda] = useState("");
+  const [conclusionState, setConclusionState] = useState({ status: "idle", saved: "" });
+  const [targetPosition, setTargetPosition] = useState("");
+  const [savedTargetPosition, setSavedTargetPosition] = useState("");
 
   const scoreValues = indicators.map((indicator) => indicatorScores[indicator.id]);
   const hasAllScores = indicators.length > 0 && scoreValues.every((score) => Number.isInteger(score));
@@ -131,15 +196,156 @@ export default function FormPenilaian() {
     (sum, indicator) => sum + (Number.parseFloat(String(indicator.weight ?? indicator.bobot ?? "0").replace("%", "")) || 0),
     0,
   );
-  const persentaseKehadiran = hariKerja > 0
-    ? Math.round((Number(hadir) / Number(hariKerja)) * 100)
-    : 0;
+  const persentaseKehadiran = calculateAttendancePercentage({
+    workDays: hariKerja,
+    present: hadir,
+    permit: izin,
+    sick: sakit,
+    businessTrip: savedBusinessTripDays,
+  });
   const selectedEmployee = useMemo(
     () => employees.find((employee) => String(employee.id) === pilihAmil),
     [employees, pilihAmil],
   );
   const visibleFormError =
     formError || (assessmentMode === "LEGACY" ? indicatorError : "");
+
+  // Isi ulang periode dan absensi dari data yang sudah tersimpan. Hanya kolom yang masih
+  // kosong yang diisi, sehingga ketikan pengguna tidak tertimpa.
+  const fillSavedAttendance = useCallback((responseBody) => {
+    const saved = responseBody?.data;
+    if (!saved || typeof saved !== "object") return;
+    const keep = (value) => (current) => {
+      if (String(current ?? "").trim() !== "") return current;
+      return value === null || value === undefined ? current : String(value);
+    };
+    setPeriodePenilaian(keep(saved.period_name));
+    setHariKerja(keep(saved.work_days));
+    setHadir(keep(saved.present_days));
+    setIzin(keep(saved.permit_days));
+    setSakit(keep(saved.sick_days));
+    setCuti(keep(saved.leave_days));
+    setAlpa(keep(saved.alpha));
+  }, []);
+
+  // Draft dibuka lewat tombol Edit: muat periode dan absensinya agar tidak perlu diketik ulang.
+  const editedDraftId = ["DRAFT", "PERLU_REVISI"].includes(selectedAmilFromState.status) && selectedAmilFromState.assessment_code
+    ? Number(selectedAmilFromState.id)
+    : null;
+  useEffect(() => {
+    if (!Number.isInteger(editedDraftId) || editedDraftId <= 0) return undefined;
+    let active = true;
+    assessmentService
+      .getAttendance(editedDraftId)
+      .then((response) => {
+        if (!active) return;
+        setSavedBusinessTripDays(readSavedAttendance(response?.data)?.businessTripDays ?? 0);
+        fillSavedAttendance(response?.data);
+      })
+      .catch(() => {
+        // Belum ada absensi tersimpan: formulir tetap kosong dan diisi manual.
+      });
+    return () => {
+      active = false;
+    };
+  }, [editedDraftId, fillSavedAttendance]);
+
+  useEffect(() => {
+    // Asesmen yang dibuka lewat Edit sudah dimuat absensinya oleh efek di atas (tanpa request ganda).
+    if (!createdAssessmentId || createdAssessmentId === editedDraftId) return undefined;
+    let active = true;
+    assessmentService
+      .getAttendance(createdAssessmentId)
+      .then((response) => {
+        if (active) {
+          setSavedBusinessTripDays(readSavedAttendance(response?.data)?.businessTripDays ?? 0);
+          fillSavedAttendance(response?.data);
+        }
+      })
+      .catch(() => {
+        // Pratinjau tetap memakai 0. Saat menyimpan, nilai dibaca ulang dari server.
+      });
+    return () => {
+      active = false;
+    };
+  }, [createdAssessmentId, editedDraftId, fillSavedAttendance]);
+
+  // Hasil psikotes dan catatan wawancara yang sudah tersimpan dimuat saat draft dilanjutkan.
+  // Hanya kolom yang masih kosong diisi, agar ketikan pengguna tidak tertimpa dan nilai lama tidak terhapus saat disimpan ulang.
+  useEffect(() => {
+    if (!createdAssessmentId) return undefined;
+    let active = true;
+    const fillBlank = (setter, mapping, source) => {
+      if (!source || typeof source !== "object") return;
+      setter((current) => {
+        const next = { ...current };
+        Object.entries(mapping).forEach(([field, apiKey]) => {
+          const value = source[apiKey];
+          if (!String(current[field] ?? "").trim() && value !== null && value !== undefined) next[field] = String(value);
+        });
+        return next;
+      });
+    };
+    assessmentService
+      .getTest(createdAssessmentId)
+      .then((response) => {
+        if (!active) return;
+        fillBlank(setPsikotes, { disc: "disc_result", kreaplin: "kreaplin_result", aikTarjih: "aik_result", kognitif: "cognitive_result" }, response?.data?.data);
+      })
+      .catch(() => {});
+    assessmentService
+      .getInterview(createdAssessmentId)
+      .then((response) => {
+        if (!active) return;
+        const saved = response?.data?.data;
+        if (saved && ["commitment", "self_description", "achievements", "problem_solving", "teamwork", "aik_knowledge"].some((key) => String(saved[key] ?? "").trim())) {
+          setHasLegacyInterview(true);
+        }
+        fillBlank(setWawancara, { komitmenOrg: "commitment", deskripsiDiri: "self_description", prestasi: "achievements", problemSolving: "problem_solving", kerjasama: "teamwork", aik: "aik_knowledge" }, saved);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [createdAssessmentId]);
+
+  // G. Catatan kesimpulan SDA yang sudah tersimpan dimuat dulu. Sampai selesai dimuat,
+  // kotak catatan dikunci dan catatan tidak dikirim, agar catatan lama tidak terhapus.
+  useEffect(() => {
+    if (!createdAssessmentId) return undefined;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setConclusionState({ status: "loading", saved: "" });
+      setCatatanSda("");
+    });
+    // Asesmen yang dibuka lewat Edit sudah diambil sekali oleh pemuat di bawah: pakai ulang, tanpa request ganda.
+    const prefetched = prefetchedAssessmentRef.current;
+    const source = prefetched?.id === createdAssessmentId
+      ? Promise.resolve({ data: { data: prefetched } })
+      : assessmentService.get(createdAssessmentId);
+    source
+      .then((response) => {
+        if (!active) return;
+        const saved = readSavedConclusion(response?.data);
+        if (!saved.ok) {
+          setConclusionState({ status: "error", saved: "" });
+          return;
+        }
+        setConclusionState({ status: "ready", saved: saved.value });
+        const savedTarget = response?.data?.data?.promotion_detail?.proposed_position ?? "";
+        setTargetPosition(savedTarget);
+        setSavedTargetPosition(savedTarget);
+        // Kotak catatan terkunci sampai tahap ini, jadi isi server selalu menjadi isi awal.
+        setCatatanSda(saved.value);
+      })
+      .catch(() => {
+        if (active) setConclusionState({ status: "error", saved: "" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [createdAssessmentId]);
 
   const loadAssessmentMode = async (assessmentId) => {
     const response = await assessmentService.getQuestionnaire(assessmentId);
@@ -158,6 +364,65 @@ export default function FormPenilaian() {
     return mode;
   };
 
+  // Tombol Edit pada DRAFT/PERLU_REVISI: langsung memuat asesmen lama (ID, snapshot, jawaban,
+  // dokumen, catatan revisi) tanpa menunggu tombol apa pun dan tanpa pernah membuat asesmen baru.
+  useEffect(() => {
+    if (!editedDraftId || editedDraftId <= 0) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const detail = await assessmentService.get(editedDraftId);
+        const data = detail?.data?.data ?? {};
+        if (!["DRAFT", "PERLU_REVISI"].includes(data.status)) {
+          throw Object.assign(new Error(
+            `Asesmen ${data.assessment_code ?? `#${editedDraftId}`} berstatus ${data.status ?? "tidak diketahui"} dan tidak dapat diedit lagi. Gunakan Lihat detail.`,
+          ), { notEditable: true });
+        }
+        requiresQuestionBankRef.current = false;
+        // Mode questionnaire dilaporkan oleh panel pertanyaan sendiri (onModeChange): tidak perlu request tambahan.
+        if (!active) return;
+        prefetchedAssessmentRef.current = data;
+        setLoadedAssessment(data);
+        setEditableStatus(data.status);
+        setCreatedAssessmentId(editedDraftId);
+        setEditLoadState("ready");
+      } catch (error) {
+        if (!active) return;
+        setEditLoadState("error");
+        setFormError(
+          error.notEditable
+            ? error.message
+            : error.response
+              ? getApiErrorMessage(error, "Asesmen yang akan diedit belum dapat dimuat.")
+              : (error.message || "Asesmen yang akan diedit belum dapat dimuat."),
+        );
+      }
+    })();
+    return () => { active = false; };
+  }, [editedDraftId]);
+
+  // Label tombol awal mengikuti asesmen yang sudah ada: Buat draft / Lanjutkan draft / Perbaiki asesmen.
+  useEffect(() => {
+    const employeeId = Number(pilihAmil);
+    if (!isNewAction || createdAssessmentId || !Number.isInteger(employeeId) || employeeId <= 0) return undefined;
+    const key = `${employeeId}:${assessmentTypeCode}`;
+    let active = true;
+    Promise.all(
+      ["DRAFT", "PERLU_REVISI"].map((status) => assessmentService.list({
+        employee_id: employeeId, assessment_type: assessmentTypeCode, status, per_page: 100,
+      })),
+    )
+      .then((responses) => {
+        if (!active) return;
+        const found = responses.flatMap((response) => unwrapApiList(response?.data))
+          .filter((item) => ["DRAFT", "PERLU_REVISI"].includes(item.status)
+            && Number(item.employee?.id ?? item.employee_id) === employeeId);
+        setExistingLookup({ key, value: found[0] ? { id: found[0].id, status: found[0].status } : null });
+      })
+      .catch(() => { if (active) setExistingLookup({ key, value: null }); });
+    return () => { active = false; };
+  }, [pilihAmil, assessmentTypeCode, createdAssessmentId, isNewAction]);
+
   const handleQuestionnaireModeChange = (mode) => {
     if (requiresQuestionBankRef.current && mode !== "QUESTION_BANK") {
       setFormError(
@@ -169,8 +434,14 @@ export default function FormPenilaian() {
   };
 
   useEffect(() => {
+    if (!isNewAction && openedEmployee?.id != null) return undefined;
     let active = true;
-    employeeService.options({ search: employeeSearch.trim() || undefined, per_page: 100 })
+    // Hanya karyawan yang statusnya masuk cakupan jenis asesmen terpilih yang ditampilkan.
+    employeeService.options({
+      search: employeeSearch.trim() || undefined,
+      assessment_type: employeeScope ? employeeScope.code : undefined,
+      per_page: 100,
+    })
       .then((employeeResponse) => {
         const list = unwrapApiList(employeeResponse.data).map((employee) => ({
           ...employee,
@@ -179,6 +450,20 @@ export default function FormPenilaian() {
           division: employee.division?.name || employee.division_name || "",
         }));
         if (!active) return;
+        const editedEmployee = selectedAmilFromState.employee;
+        if (
+          editedDraftId
+          && editedEmployee?.id != null
+          && !list.some((employee) => String(employee.id) === String(editedEmployee.id))
+        ) {
+          // Peserta asesmen yang sedang diedit tetap tampil walau status karyawannya sudah di luar cakupan daftar.
+          list.unshift({
+            ...editedEmployee,
+            name: editedEmployee.name || editedEmployee.nama || "",
+            position: editedEmployee.position || "",
+            division: editedEmployee.division?.name || editedEmployee.division_name || "",
+          });
+        }
         setEmployees(list);
         const preferredId = String(initialEmployeeId);
         setPilihAmil((current) => {
@@ -197,9 +482,13 @@ export default function FormPenilaian() {
         if (active) setEmployeesLoading(false);
       });
     return () => { active = false; };
-  }, [employeeSearch, initialEmployeeId]);
+  }, [employeeSearch, initialEmployeeId, employeeScope, editedDraftId, selectedAmilFromState.employee, isNewAction, openedEmployee?.id]);
 
+  // Indikator hanya dipakai untuk pratinjau formulir baru dan alur lama (LEGACY); asesmen berbasis
+  // snapshot Question Bank yang dibuka kembali tidak membutuhkannya.
+  const needsIndicators = isNewAction || assessmentMode === "LEGACY";
   useEffect(() => {
+    if (!needsIndicators) return undefined;
     let active = true;
     indicatorService.list({ assessment_type: assessmentTypeCode })
       .then((response) => {
@@ -224,19 +513,80 @@ export default function FormPenilaian() {
       });
 
     return () => { active = false; };
-  }, [assessmentTypeCode]);
+  }, [assessmentTypeCode, needsIndicators]);
+
+  // Satu pesan 422 tampil apa adanya; beberapa pesan tampil sebagai daftar terstruktur.
+  const serverValidationMessage = (error, fallback) => {
+    const items = getApiErrorItems(error);
+    if (items.length > 1) {
+      setServerErrorItems(items);
+      return "Penilaian belum berhasil disimpan. Server menemukan beberapa isian yang perlu diperbaiki:";
+    }
+    return getApiErrorMessage(error, fallback);
+  };
+
+  const focusField = (id) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    element.focus?.({ preventScroll: true });
+  };
+  const isFieldInvalid = (key, empty) => issueKeys.includes(key) && empty;
 
   const persistAssessmentOnce = async (status) => {
     setFormError("");
     setFormSuccess("");
+    setFormIssues([]);
+    setIssueKeys([]);
+    setServerErrorItems([]);
     let activeAssessmentId = createdAssessmentId;
+
+    // Kumpulkan semua bagian yang belum lengkap sekaligus agar pengguna tidak memperbaiki satu per satu.
+    // Bila hanya satu masalah, pesan tunggal yang sudah ada tetap dipakai di bawah.
+    {
+      const issues = [];
+      const employeeCheck = Number(pilihAmil);
+      if (!Number.isInteger(employeeCheck) || employeeCheck <= 0) {
+        issues.push({ key: "employee", label: "Identitas peserta: pilih karyawan yang dinilai.", target: "pn-field-employee" });
+      }
+      const skipPeriod = Boolean(createdAssessmentId)
+        && shouldSkipAttendance(assessmentTypeCode, [hariKerja, hadir, izin, sakit, cuti, alpa]);
+      if (!periodePenilaian.trim() && !skipPeriod) {
+        issues.push({ key: "period", label: "Periode penilaian wajib diisi.", target: "pn-field-period" });
+      }
+      if (!shouldSkipAttendance(assessmentTypeCode, [hariKerja, hadir, izin, sakit, cuti, alpa])) {
+        const attendanceMessage = validateAssessmentForm({
+          employeeId: 1,
+          period: "-",
+          attendance: { workDays: hariKerja, present: hadir, permission: izin, sick: sakit, leave: cuti, absent: alpa },
+          scores: {},
+          requireDatabaseId: true,
+          requireScores: false,
+          attendanceRequired: isAttendanceRequired(assessmentTypeCode),
+        });
+        if (attendanceMessage) issues.push({ key: "attendance", label: `Data kehadiran: ${attendanceMessage}`, target: "pn-field-att-0" });
+      }
+      const promotionType = assessmentTypeCode === "PROMOSI_KADIV" || assessmentTypeCode === "PROMOSI_MANAGER";
+      if (promotionType && status === "submitted" && targetPosition.trim() === "") {
+        issues.push({ key: "target", label: "Jabatan tujuan promosi wajib diisi.", target: "jabatan-tujuan" });
+      }
+      if (issues.length >= 1) {
+        setIssueKeys(issues.map((issue) => issue.key));
+        setFormIssues(issues);
+        return;
+      }
+    }
 
     const employeeId = Number(pilihAmil);
     if (!Number.isInteger(employeeId) || employeeId <= 0) {
       setFormError("Pilih karyawan dengan ID database yang valid.");
       return;
     }
-    if (!periodePenilaian.trim()) {
+    // Periode hanya tersimpan bersama data absensi. Pada asesmen yang sudah ada dan tanpa absensi
+    // (Rekrutmen), periode tidak ada yang dimuat ulang sehingga tidak boleh menghalangi simpan/ajukan.
+    const periodOptional = Boolean(createdAssessmentId)
+      && shouldSkipAttendance(assessmentTypeCode, [hariKerja, hadir, izin, sakit, cuti, alpa]);
+    if (!periodePenilaian.trim() && !periodOptional) {
       setFormError("Periode penilaian wajib diisi.");
       return;
     }
@@ -249,15 +599,20 @@ export default function FormPenilaian() {
 
       setIsSaving(true);
       try {
-        const draftResponse = await assessmentService.list({
-          employee_id: employeeId,
-          assessment_type: assessmentTypeCode,
-          status: "DRAFT",
-          per_page: 100,
-        });
-        const existingDrafts = unwrapApiList(draftResponse.data).filter(
+        // Asesmen yang dikembalikan reviewer (PERLU_REVISI) harus dilanjutkan, bukan dibuatkan asesmen baru.
+        const editableResponses = await Promise.all(
+          ["DRAFT", "PERLU_REVISI"].map((status) =>
+            assessmentService.list({
+              employee_id: employeeId,
+              assessment_type: assessmentTypeCode,
+              status,
+              per_page: 100,
+            }),
+          ),
+        );
+        const existingDrafts = [...new Map(editableResponses.flatMap((response) => unwrapApiList(response.data)).map((item) => [item.id, item])).values()].filter(
           (item) =>
-            item.status === "DRAFT" &&
+            ["DRAFT", "PERLU_REVISI"].includes(item.status) &&
             Number(item.employee?.id ?? item.employee_id) === employeeId &&
             (item.assessment_type?.code ?? item.assessment_type) ===
               assessmentTypeCode,
@@ -271,6 +626,7 @@ export default function FormPenilaian() {
 
         activeAssessmentId = existingDrafts[0]?.id;
         if (activeAssessmentId) {
+          setEditableStatus(existingDrafts[0].status === "PERLU_REVISI" ? "PERLU_REVISI" : "DRAFT");
           requiresQuestionBankRef.current = false;
           setCreatedAssessmentId(activeAssessmentId);
           await loadAssessmentMode(activeAssessmentId);
@@ -283,9 +639,9 @@ export default function FormPenilaian() {
         if (publishedConfigurationStatus !== "ready") {
           setFormError(
             publishedConfigurationStatus === "missing"
-              ? "Asesmen baru belum dapat dibuat karena konfigurasi PUBLISHED belum tersedia. Minta SDA menyiapkan konfigurasi Question Bank."
+              ? "Asesmen baru belum dapat dibuat karena formulir objek ini belum diterbitkan. Terbitkan formulirnya di Kelola Asesmen."
               : publishedConfigurationStatus === "unsupported"
-                ? "Jenis asesmen ini belum didukung Question Bank. Asesmen baru tidak dapat dialihkan ke alur legacy."
+                ? "Jenis asesmen ini belum terdaftar di database. Asesmen baru tidak dapat dialihkan ke alur legacy."
                 : "Konfigurasi Question Bank belum berhasil diperiksa. Coba lagi sebelum membuat asesmen.",
           );
           return;
@@ -318,7 +674,7 @@ export default function FormPenilaian() {
             : error.response?.status === 404
               ? "Data yang diperlukan tidak ditemukan. Periksa kembali karyawan dan konfigurasi Question Bank."
               : error.response
-                ? getApiErrorMessage(error, "Gagal memulai asesmen.")
+                ? serverValidationMessage(error, "Gagal memulai asesmen.")
                 : error.message || "Gagal memulai asesmen.";
         setFormError(
           activeAssessmentId
@@ -350,7 +706,6 @@ export default function FormPenilaian() {
     );
     const attendance = {
       workDays: hariKerja,
-      period: periodeAbsensi.trim(),
       present: hadir,
       permission: izin,
       sick: sakit,
@@ -359,12 +714,13 @@ export default function FormPenilaian() {
     };
     const validationMessage = validateAssessmentForm({
       employeeId: pilihAmil,
-      period: periodePenilaian,
+      period: periodePenilaian.trim() ? periodePenilaian : (periodOptional ? "-" : ""),
       attendance,
       scores,
       requireDatabaseId: true,
       requireScores:
         status !== "draft" && activeMode !== "QUESTION_BANK",
+      attendanceRequired: isAttendanceRequired(assessmentTypeCode),
     });
     if (validationMessage) {
       setFormError(validationMessage);
@@ -415,18 +771,57 @@ export default function FormPenilaian() {
       return;
     }
 
-    const normalizedAttendance = Object.fromEntries(
-      Object.entries(attendance).map(([key, value]) => [key, key === "period" ? value : Number(value)]),
-    );
-    if (uploadedFiles.length > 0 || catatanSda.trim()) {
+    const isPromotion = assessmentTypeCode === "PROMOSI_KADIV" || assessmentTypeCode === "PROMOSI_MANAGER";
+    const trimmedTarget = targetPosition.trim();
+    if (isPromotion && status === "submitted" && trimmedTarget === "") {
+      setFormError("Jabatan tujuan wajib diisi sebelum pengajuan Promosi dikirim.");
+      return;
+    }
+
+    const conclusionChanged = hasConclusionChanged(catatanSda, conclusionState.saved);
+    if (conclusionChanged && conclusionState.status !== "ready") {
       setFormError(
-        "Lampiran dan catatan rekomendasi SDA belum didukung penyimpanan backend. Kosongkan bagian tersebut agar data tidak dianggap sudah tersimpan.",
+        conclusionState.status === "loading"
+          ? "Catatan kesimpulan SDA yang tersimpan masih dimuat. Tunggu sebentar, lalu simpan lagi."
+          : "Catatan kesimpulan SDA yang tersimpan belum berhasil dimuat. Muat ulang halaman sebelum menyimpan catatan.",
       );
       return;
     }
 
     setIsSaving(true);
     try {
+      // B. Absensi: baca data yang sudah tersimpan dulu (Dinas Luar), lalu periksa
+      // batas 100% dengan rumus backend sebelum ada data yang disimpan.
+      // Rekrutmen: absensi tidak wajib; bila kosong seluruhnya, bagian ini dilewati.
+      let attendancePayload = null;
+      if (!shouldSkipAttendance(assessmentTypeCode, [hariKerja, hadir, izin, sakit, cuti, alpa])) {
+        const savedAttendance = readSavedAttendance(
+          (await assessmentService.getAttendance(activeAssessmentId))?.data,
+        );
+        setSavedBusinessTripDays(savedAttendance?.businessTripDays ?? 0);
+        const attendanceLimitMessage = validateAttendancePercentage({
+          workDays: hariKerja,
+          present: hadir,
+          permit: izin,
+          sick: sakit,
+          businessTrip: savedAttendance?.businessTripDays ?? 0,
+        });
+        if (attendanceLimitMessage) {
+          setFormError(attendanceLimitMessage);
+          return;
+        }
+        attendancePayload = buildAttendancePayload({
+          workDays: hariKerja,
+          present: hadir,
+          permit: izin,
+          sick: sakit,
+          leave: cuti,
+          absent: alpa,
+          periodName: periodePenilaian,
+          saved: savedAttendance,
+        });
+      }
+
       if (activeMode === "QUESTION_BANK") {
         if (!questionnaireRef.current) {
           throw new Error("Panel pertanyaan asesmen belum siap.");
@@ -436,17 +831,9 @@ export default function FormPenilaian() {
         });
       }
 
-      await assessmentService.saveAttendance(activeAssessmentId, {
-        work_days: normalizedAttendance.workDays,
-        present_days: normalizedAttendance.present,
-        permit_days: normalizedAttendance.permission,
-        sick_days: normalizedAttendance.sick,
-        business_trip_days: 0,
-        period_name: normalizedAttendance.period || periodePenilaian.trim(),
-        leave_days: normalizedAttendance.leave,
-        alpha: normalizedAttendance.absent,
-        late: 0,
-      });
+      if (attendancePayload) {
+        await assessmentService.saveAttendance(activeAssessmentId, attendancePayload);
+      }
 
       const interviewPayload = {
         commitment: wawancara.komitmenOrg,
@@ -505,6 +892,34 @@ export default function FormPenilaian() {
         }
       }
 
+      // Jabatan tujuan promosi (tanpa isian otomatis; hanya yang diketik SDA).
+      if (isPromotion && trimmedTarget !== "" && trimmedTarget !== savedTargetPosition) {
+        await assessmentService.savePromotion(activeAssessmentId, trimmedTarget);
+        setSavedTargetPosition(trimmedTarget);
+      }
+
+      // G. Catatan Kesimpulan SDA disimpan paling akhir, setelah data asesmen dan absensi
+      // tersimpan dan sebelum asesmen dikirim. Jika hanya catatan yang gagal, sebutkan
+      // dengan jelas bagian yang sudah tersimpan, dan jangan kirim asesmen ke Kadiv.
+      if (conclusionChanged) {
+        const conclusion = normalizeConclusion(catatanSda);
+        try {
+          await assessmentService.saveConclusion(activeAssessmentId, conclusion);
+        } catch (error) {
+          setFormError(
+            buildConclusionSaveFailureMessage({
+              assessmentId: activeAssessmentId,
+              reason: error.response
+                ? getApiErrorMessage(error, "Gagal menyimpan Catatan Kesimpulan SDA.")
+                : error.message,
+              submitting: status === "submitted",
+            }),
+          );
+          return;
+        }
+        setConclusionState({ status: "ready", saved: conclusion ?? "" });
+      }
+
       if (status === "submitted") {
         await assessmentService.submit(activeAssessmentId);
       }
@@ -521,14 +936,16 @@ export default function FormPenilaian() {
           message:
             status === "draft"
               ? `Draft asesmen #${activeAssessmentId} berhasil disimpan.`
-              : `Penilaian #${activeAssessmentId} berhasil dikirim ke Kadiv.`,
+              : editableStatus === "PERLU_REVISI"
+                ? `Penilaian #${activeAssessmentId} berhasil diajukan ulang ke Kadiv.`
+                : `Penilaian #${activeAssessmentId} berhasil dikirim ke Kadiv.`,
         },
       });
     } catch (error) {
       const message = error.response
         ? error.response.status === 409
           ? "Data asesmen berubah atau tidak dapat disimpan pada status saat ini. Muat ulang asesmen dan coba lagi."
-          : getApiErrorMessage(error, "Gagal menyimpan penilaian.")
+          : serverValidationMessage(error, "Gagal menyimpan penilaian.")
         : error.message || "Gagal menyimpan penilaian.";
       setFormError(
         activeAssessmentId
@@ -550,256 +967,186 @@ export default function FormPenilaian() {
   const handleSaveDraft = (e) => persistAssessment(e, "draft");
   const handleSubmitToKadiv = (e) => persistAssessment(e, "submitted");
 
-  return (
+  const assessmentObject = findAssessmentObjectByCode(assessmentTypeCode);
+  const objectName = assessmentObject?.name ?? selectedAssessmentType?.name ?? jenisAsesmen;
+  const typeLocked = Boolean(requestedAssessmentType);
+  const formUnavailable = !createdAssessmentId
+    && ["missing", "unsupported"].includes(publishedConfigurationStatus);
+  const publishedOn = publishedConfiguration?.published_at
+    ? new Date(publishedConfiguration.published_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+    : null;
+  const previewPoints = (() => {
+    const items = publishedConfiguration?.items ?? [];
+    const map = new Map();
+    items
+      .filter((item) => item.question_version?.response_type === "SCORE")
+      .forEach((item) => {
+        const indicatorId = item.indicator_id ?? item.indicator?.id ?? "none";
+        const indicator = indicators.find((entry) => String(entry.id) === String(indicatorId)) ?? item.indicator;
+        if (!map.has(indicatorId)) {
+          map.set(indicatorId, { key: String(indicatorId), name: indicator?.name ?? "Tanpa poin", weight: indicator?.weight ?? null, questions: [] });
+        }
+        map.get(indicatorId).questions.push({
+          id: item.id,
+          prompt: item.question_version?.prompt,
+          required: Boolean(item.is_required),
+          min: item.question_version?.scale_min,
+          max: item.question_version?.scale_max,
+          value: "",
+        });
+      });
+    return [...map.values()];
+  })();
+  const previewEssays = (publishedConfiguration?.items ?? [])
+    .filter((item) => item.question_version?.response_type === "TEXT")
+    .map((item) => ({ id: item.id, prompt: item.question_version?.prompt, required: Boolean(item.is_required), value: "" }));
+
+  const existingEditable = !createdAssessmentId && existingLookup.key === `${Number(pilihAmil)}:${assessmentTypeCode}`
+    ? existingLookup.value
+    : null;
+  const isRevision = Boolean(createdAssessmentId) && editableStatus === "PERLU_REVISI";
+  const isEditing = Boolean(createdAssessmentId) && editedDraftId === createdAssessmentId;
+  const isContinuing = isEditing && !isRevision && action.kind === "continue";
+  const startLabel = existingEditable?.status === "PERLU_REVISI"
+    ? "Perbaiki asesmen"
+    : existingEditable ? "Lanjutkan draft" : "Buat draft";
+  const saveLabel = !createdAssessmentId
+    ? startLabel
+    : isRevision || (isEditing && !isContinuing) ? "💾 Simpan perubahan" : "💾 Simpan Draft";
+  const submitLabel = isRevision ? "Ajukan ulang ke Kadiv" : "Submit Penilaian ke Kadiv";
+  const assessmentRef = loadedAssessment?.assessment_code ?? selectedAmilFromState.assessment_code;
+  const revisionReview = [loadedAssessment?.division_review, loadedAssessment?.manager_decision]
+    .filter((review) => review?.decision === "REVISION")
+    .sort((a, b) => String(a.reviewed_at ?? "").localeCompare(String(b.reviewed_at ?? "")))
+    .pop();
+  const showDetail = () => navigate("/detail-asesmen", {
+    state: { amil: { ...selectedAmilFromState, id: createdAssessmentId }, from: returnTo },
+  });
+
+  const actionButtons = (
     <>
-      {/* CSS RESPONSIF KONTEN UTAMA */}
-      <style>
-        {`
-          .main-content-area {
-            margin-left: 230px;
-            width: calc(100vw - 230px);
-          }
-          @media (max-width: 1024px) {
-            .main-content-area {
-              margin-left: 0 !important;
-              width: 100vw !important;
-            }
-          }
-          .assessment-page-content,
-          .assessment-form,
-          .assessment-section {
-            min-width: 0;
-          }
-          @media (max-width: 900px) {
-            .assessment-page-content {
-              padding: 18px 20px !important;
-            }
-            .assessment-top-actions {
-              flex-wrap: wrap;
-              gap: 10px;
-            }
-            .assessment-top-actions > button {
-              min-height: 44px;
-              touch-action: manipulation;
-            }
-            .assessment-top-buttons {
-              flex-wrap: wrap;
-              justify-content: flex-end;
-            }
-            .assessment-top-buttons button {
-              min-height: 44px;
-              touch-action: manipulation;
-            }
-            .assessment-employee-grid {
-              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            }
-            .attendance-header {
-              flex-wrap: wrap;
-              align-items: flex-start !important;
-              gap: 8px;
-            }
-            .attendance-grid-scroll {
-              width: 100%;
-              max-width: 100%;
-              overflow-x: auto;
-              overscroll-behavior-x: contain;
-              -webkit-overflow-scrolling: touch;
-            }
-            .attendance-grid {
-              min-width: 720px;
-            }
-            .assessment-indicator-heading {
-              flex-wrap: wrap;
-              align-items: flex-start !important;
-              gap: 8px;
-            }
-            .assessment-score-summary {
-              flex-wrap: wrap;
-            }
-            .assessment-form input:not([type="range"]),
-            .assessment-form select,
-            .assessment-form textarea {
-              min-height: 44px;
-              font-size: 14px !important;
-            }
-            .assessment-form input[type="range"] {
-              min-height: 44px;
-            }
-            .assessment-form button,
-            .file-upload-trigger {
-              min-height: 44px;
-              touch-action: manipulation;
-            }
-            .assessment-form label {
-              overflow-wrap: anywhere;
-            }
-          }
-          @media (max-width: 600px) {
-            .assessment-page-content {
-              padding: 12px !important;
-            }
-            .assessment-top-actions {
-              align-items: stretch !important;
-            }
-            .assessment-top-actions > button,
-            .assessment-top-buttons button {
-              justify-content: center;
-              white-space: normal !important;
-            }
-            .assessment-top-actions > button {
-              width: 100%;
-            }
-            .assessment-top-buttons {
-              width: 100%;
-              display: grid !important;
-              grid-template-columns: minmax(0, 1fr);
-              gap: 8px !important;
-            }
-            .assessment-employee-grid,
-            .assessment-interview-grid,
-            .assessment-test-grid {
-              grid-template-columns: minmax(0, 1fr) !important;
-            }
-            .assessment-employee-summary {
-              overflow-wrap: anywhere;
-            }
-            .assessment-section {
-              padding: 14px !important;
-            }
-            .assessment-attendance-header {
-              width: 100%;
-            }
-            .attendance-rate-badge {
-              max-width: 100%;
-              white-space: normal;
-              overflow-wrap: anywhere;
-            }
-            .attendance-grid-scroll {
-              margin: 0 -2px;
-            }
-            .assessment-indicator-heading > div:first-child {
-              min-width: 0;
-              overflow-wrap: anywhere;
-            }
-            .assessment-score-summary {
-              width: 100%;
-            }
-            .assessment-score-item {
-              flex-direction: column;
-              align-items: stretch !important;
-              gap: 10px !important;
-            }
-            .assessment-score-description {
-              min-width: 0;
-              overflow-wrap: anywhere;
-            }
-            .assessment-score-title {
-              min-width: 0;
-              flex-wrap: wrap;
-              overflow-wrap: anywhere;
-            }
-            .assessment-score-control {
-              min-width: 0 !important;
-              width: 100%;
-            }
-            .assessment-score-control input[type="range"] {
-              min-width: 0;
-            }
-            .assessment-form input:not([type="range"]),
-            .assessment-form select,
-            .assessment-form textarea {
-              font-size: 16px !important;
-            }
-            .assessment-form label {
-              font-size: 11px !important;
-            }
-            .file-section-header {
-              flex-wrap: wrap;
-              align-items: flex-start !important;
-            }
-            .file-section-header > div {
-              min-width: 0;
-              overflow-wrap: anywhere;
-            }
-            .file-upload-trigger {
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-            }
-            .uploaded-file-item {
-              gap: 10px;
-              flex-wrap: wrap;
-            }
-            .uploaded-file-info {
-              min-width: 0;
-              flex: 1 1 180px;
-              overflow-wrap: anywhere;
-            }
-            .assessment-bottom-actions {
-              flex-direction: column;
-              padding-bottom: 16px !important;
-            }
-            .assessment-bottom-actions button {
-              width: 100%;
-              min-height: 44px;
-              touch-action: manipulation;
-            }
-          }
-        `}
-      </style>
+      <button type="button" className="btn" disabled={isSaving || editLoadState === "loading"} onClick={handleSaveDraft}>
+        {isSaving ? "Menyimpan..." : saveLabel}
+      </button>
+      <button type="button" className="btn primary" disabled={isSaving || employeesLoading || editLoadState === "loading"} onClick={handleSubmitToKadiv}>
+        {isSaving ? "Memproses..." : createdAssessmentId ? submitLabel : "Buat draft untuk mulai"}
+      </button>
+    </>
+  );
 
-      <div style={{ display: "flex", minHeight: "100vh", fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif", backgroundColor: "#f4f6f9", margin: 0, padding: 0, boxSizing: "border-box" }}>
+  return (
+    <div className="qb-shell">
+      <SidebarDinamis isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <main className="qb-main">
+        <NavbarHeader
+          breadcrumbText={<>Lazismu &gt; SDA / Penilai &gt; Penilaian SDA &gt; <strong>{objectName}</strong></>}
+          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+        />
+        <div className="ka">
+          <div className="obj-head">
+            <div>
+              <span className="obj-badge">Objek: {objectName}</span>
+              <h1 style={{ marginTop: 8 }}>Penilaian SDA {objectName}</h1>
+              <p>
+                Diisi SDA. Struktur poin, bobot, dan pertanyaan <b>tidak dapat diubah dari halaman ini</b>; formulir hanya
+                diambil dari Formulir Asesmen {objectName} yang diterbitkan.
+              </p>
+            </div>
+            <div className="row" aria-label="Pilih peserta">
+              <button type="button" className="btn small" onClick={() => navigate(-1)}>← Kembali</button>
+            </div>
+          </div>
 
-        <SidebarDinamis isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+          {formIssues.length > 0 && (
+            <Alert
+              variant="warning"
+              focusOnShow
+              title={`Penilaian belum dapat disimpan atau dikirim. Masih ada ${formIssues.length} bagian yang perlu dilengkapi:`}
+              items={formIssues.map((issue) => ({ label: issue.label, onClick: () => focusField(issue.target) }))}
+            >
+              Silakan lengkapi bagian tersebut, lalu simpan atau kirim kembali.
+            </Alert>
+          )}
+          {visibleFormError && (
+            <Alert
+              variant={/gagal|belum selesai|tidak dapat disimpan|berubah|belum berhasil/i.test(visibleFormError) ? "error" : "warning"}
+              items={serverErrorItems}
+              focusOnShow
+            >
+              {visibleFormError}
+            </Alert>
+          )}
+          {formSuccess && <Alert variant="success" focusOnShow onClose={() => setFormSuccess("")}>{formSuccess}</Alert>}
 
-        {/* AREA UTAMA */}
-        <main className="main-content-area" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, boxSizing: "border-box" }}>
-
-          {/* TOP HEADER */}
-          <NavbarHeader 
-            breadcrumbText={
-              <>Lazismu &gt; SDA / Penilai &gt; <strong style={{ color: "#0f172a", fontSize: "13px" }}>Formulir Penilaian Asesmen</strong></>
-            }
-            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-          />
-
-          {/* KONTEN UTAMA FORMULIR */}
-          <div className="assessment-page-content" style={{ padding: "24px 32px", maxWidth: "1100px", margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
-
-            {/* TOMBOL KEMBALI & AKSI ATAS */}
-            <div className="assessment-top-actions" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-              <button onClick={() => navigate(-1)} style={{ background: "none", border: "none", color: "#64748b", fontSize: "12px", cursor: "pointer", fontWeight: "bold" }}>
-                ← Kembali
+          {!createdAssessmentId && publishedConfigurationStatus === "ready" && (
+            <Alert variant="info" role="note">
+              Memakai <b>Formulir Asesmen {objectName} versi {publishedConfiguration?.version_number}</b>
+              {publishedOn ? ` (terbit ${publishedOn})` : ""}. Saat draft dibuat, isi formulir disalin sebagai snapshot dan tidak
+              berubah walau ada versi baru. Perubahan struktur hanya melalui <b>Kelola Asesmen › {objectName}</b>.
+            </Alert>
+          )}
+          {editLoadState === "loading" && !createdAssessmentId && (
+            <p className="sub" role="status" style={{ marginBottom: 14 }}>Memuat asesmen {assessmentRef ?? ""}…</p>
+          )}
+          {createdAssessmentId && (isRevision || isEditing) && (
+            <Alert variant={isRevision ? "warning" : "info"} role="note" aria-label="Konteks asesmen">
+              <span>
+                <b>{isRevision ? "Perbaiki asesmen" : isContinuing ? "Lanjutkan draft" : "Edit asesmen"} {assessmentRef ?? ""} (#{createdAssessmentId})</b>
+                {periodePenilaian ? ` — periode ${periodePenilaian}` : ""}.
+                {isRevision && revisionReview && (
+                  <>
+                    {" "}Catatan revisi{revisionReview.reviewer_name ? ` dari ${revisionReview.reviewer_name}` : ""}: <i>{revisionReview.note || "(tanpa catatan)"}</i>.
+                  </>
+                )}
+                {isRevision && " Setelah diperbaiki, pengajuan ulang masuk kembali ke review Kadiv, lalu Manager."}
+                {" "}
+                <button type="button" className="btn small" onClick={showDetail}>Lihat detail</button>
+              </span>
+            </Alert>
+          )}
+          {createdAssessmentId && (
+            <Alert variant="info" role="note">
+              Asesmen #{createdAssessmentId} memakai <b>snapshot Formulir Asesmen {objectName}</b> yang disalin saat asesmen
+              dibuat. Versi formulir yang terbit kemudian tidak mengubah asesmen ini.
+            </Alert>
+          )}
+          {!createdAssessmentId && publishedConfigurationStatus === "loading" && (
+            <p className="sub" role="status" style={{ marginBottom: 14 }}>Memeriksa Formulir Asesmen {objectName}…</p>
+          )}
+          {!createdAssessmentId && publishedConfigurationStatus === "forbidden" && (
+            <Alert variant="warning">Akun yang sedang masuk tidak berhak mengisi penilaian (hanya SDA yang aktif), sehingga formulir tidak dapat dimuat.
+                Keluar lalu masuk kembali dengan akun SDA, atau hubungi administrator.</Alert>
+          )}
+          {!createdAssessmentId && publishedConfigurationStatus === "error" && (
+            <Alert variant="warning">{publishedConfigurationHttpStatus >= 500
+                  ? `Server sedang bermasalah saat memeriksa Formulir Asesmen ${objectName}.`
+                  : `Formulir Asesmen ${objectName} belum dapat diperiksa (koneksi atau respons server).`}{" "}
+                <button type="button" className="btn small" onClick={reloadPublishedConfiguration}>Coba lagi</button></Alert>
+          )}
+          {formUnavailable && (
+            <div className="card empty-state" role="alert" aria-label={`Formulir ${objectName} belum tersedia`} style={{ marginBottom: 14 }}>
+              <h2>Formulir Asesmen {objectName} belum tersedia</h2>
+              <p>
+                {publishedConfigurationStatus === "missing"
+                  ? <>Formulir untuk {objectName} belum pernah diterbitkan. Penilaian tidak memakai formulir objek lain sebagai pengganti. Susun dan terbitkan dulu di Kelola Asesmen {objectName}.</>
+                  : <>Jenis asesmen {objectName} belum terdaftar di database. Administrator perlu menjalankan migrasi data jenis asesmen ini.</>}
+                {" "}Draft lama peserta tetap dapat dilanjutkan: pilih peserta dan periode lalu klik “{startLabel}”.
+              </p>
+              <button type="button" className="btn primary" onClick={() => navigate(kelolaPathFor(assessmentTypeCode, "terbit"))}>
+                Buka Kelola Asesmen {objectName} →
               </button>
-              <div className="assessment-top-buttons" style={{ display: "flex", gap: "10px" }}>
-                <button type="button" disabled={isSaving} onClick={handleSaveDraft} style={{ backgroundColor: "white", border: "1px solid #cbd5e1", color: "#334155", padding: "6px 14px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer" }}>
-                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "💾 Simpan Draft" : "Buat / lanjutkan draft"}
-                </button>
-                <button type="button"                 disabled={isSaving || employeesLoading} onClick={handleSubmitToKadiv} style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "6px 16px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer" }}>
-                  {isSaving ? "Memproses..." : createdAssessmentId ? "🚀 Submit ke Kadiv" : "Buat draft untuk mulai"}
-                </button>
-              </div>
             </div>
+          )}
 
-            {/* BANNER HEADER JUDUL */}
-            <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", marginBottom: "16px", textAlign: "left" }}>
-              <h2 style={{ margin: 0, fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Formulir Penilaian &amp; Asesmen Amil</h2>
-              <p style={{ margin: "4px 0 0 0", color: "#64748b", fontSize: "11px" }}>Asesmen baru menggunakan snapshot Question Bank; asesmen lama tetap mengikuti alur penilaian legacy.</p>
-            </div>
-
-            {visibleFormError && <p role="alert" style={{ color: "#b91c1c", margin: "0 0 12px" }}>{visibleFormError}</p>}
-            {formSuccess && <p role="status" style={{ color: "#16735a", margin: "0 0 12px" }}>{formSuccess}</p>}
-
-            <form className="assessment-form" onSubmit={handleSubmitToKadiv} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-
-              {/* A. DATA KARYAWAN */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>A. Data Karyawan / Calon Amil</strong>
-                <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "14px" }}>Pilih amil dan tentukan jenis asesmen serta periode evaluasi</span>
-                
-                <div className="assessment-employee-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px", marginBottom: "14px" }}>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PILIH AMIL *</label>
+          <div className="grid-2">
+            <form className="assessment-form" onSubmit={handleSubmitToKadiv}>
+              <section className="card form-sec" id="pn-sec-a" aria-label="A. Data peserta">
+                <div className="spread">
+                  <h2><span className="sec-letter">A</span>Data {assessmentObject?.subject ?? "Karyawan / Calon"}</h2>
+                </div>
+                <div className="fields">
+                  <div style={{ gridColumn: "span 2" }}>
+                    <span className="f">Peserta *</span>
                     <input
                       type="search"
                       aria-label="Cari karyawan berdasarkan nama atau kode"
@@ -814,9 +1161,17 @@ export default function FormPenilaian() {
                         setPilihAmil("");
                       }}
                       disabled={isSaving || Boolean(createdAssessmentId)}
-                      style={{ width: "100%", padding: "8px", marginBottom: "6px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "11px", boxSizing: "border-box" }}
                     />
-                    <select required disabled={employeesLoading || isSaving || Boolean(createdAssessmentId)} value={pilihAmil} onChange={(e) => { setPilihAmil(e.target.value); setAssessmentMode(null); }} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }}>
+                    <select
+                      required
+                      id="pn-field-employee"
+                      aria-invalid={isFieldInvalid("employee", !pilihAmil) || undefined}
+                      aria-label="Pilih peserta"
+                      style={{ marginTop: 6 }}
+                      disabled={employeesLoading || isSaving || Boolean(createdAssessmentId)}
+                      value={pilihAmil}
+                      onChange={(e) => { setPilihAmil(e.target.value); setAssessmentMode(null); }}
+                    >
                       <option value="">{employeesLoading ? "Memuat karyawan..." : "Pilih karyawan dari hasil pencarian"}</option>
                       {employees.map((employee) => (
                         <option key={employee.id} value={String(employee.id)}>
@@ -824,303 +1179,221 @@ export default function FormPenilaian() {
                         </option>
                       ))}
                     </select>
+                    {employeeScope && (
+                      <p className="sub">Hanya menampilkan karyawan berstatus {uniqueStatusLabels(employeeScope.statuses).join(" / ")}.</p>
+                    )}
                   </div>
                   <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>JENIS ASESMEN *</label>
-                    <select disabled={isSaving || Boolean(createdAssessmentId)} value={jenisAsesmen} onChange={(e) => { setJenisAsesmen(e.target.value); setAssessmentMode(null); }} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }}>
-                      {!assessmentTypes.some((type) => type.code === jenisAsesmen) && (
-                        <option value={jenisAsesmen}>{jenisAsesmen}</option>
-                      )}
-                      {assessmentTypes.map((type) => (
-                        <option value={type.code} key={type.id}>{type.name}</option>
-                      ))}
-                    </select>
+                    <span className="f">Jenis asesmen *</span>
+                    {typeLocked ? (
+                      <div className="ro">{objectName}</div>
+                    ) : (
+                      <select aria-label="Jenis asesmen" disabled={isSaving || Boolean(createdAssessmentId)} value={jenisAsesmen} onChange={(e) => { setJenisAsesmen(e.target.value); setAssessmentMode(null); setEmployeesLoading(true); }}>
+                        {!assessmentTypes.some((type) => type.code === jenisAsesmen) && <option value={jenisAsesmen}>{jenisAsesmen}</option>}
+                        {assessmentTypes.map((type) => <option value={type.code} key={type.id}>{type.name}</option>)}
+                      </select>
+                    )}
                   </div>
                   <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PERIODE PENILAIAN *</label>
-                    <input required type="text" value={periodePenilaian} onChange={(e) => setPeriodePenilaian(e.target.value)} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }} />
+                    <span className="f">PERIODE PENILAIAN *</span>
+                    <input required id="pn-field-period" aria-invalid={isFieldInvalid("period", !periodePenilaian.trim()) || undefined} type="text" value={periodePenilaian} onChange={(e) => setPeriodePenilaian(e.target.value)} placeholder="mis. Oktober – Desember 2026" />
                   </div>
+                  <div><span className="f">Nama</span><div className="ro">{selectedEmployee?.name ?? "—"}</div></div>
+                  <div><span className="f">ID Karyawan</span><div className="ro">{selectedEmployee?.employee_code ?? selectedEmployee?.id ?? "—"}</div></div>
+                  <div><span className="f">Divisi / Jabatan</span><div className="ro">{selectedEmployee ? `${selectedEmployee.division || "-"} · ${selectedEmployee.position || "-"}` : "—"}</div></div>
+                  <div><span className="f">Status</span><div className="ro">{selectedEmployee?.status ? getEmployeeStatusLabel(selectedEmployee.status) : "—"}</div></div>
+                  {(assessmentTypeCode === "PROMOSI_KADIV" || assessmentTypeCode === "PROMOSI_MANAGER") && (
+                    <div>
+                      <label className="f" htmlFor="jabatan-tujuan">JABATAN TUJUAN *</label>
+                      <input
+                        id="jabatan-tujuan"
+                        aria-invalid={isFieldInvalid("target", !targetPosition.trim()) || undefined}
+                        type="text"
+                        maxLength={150}
+                        value={targetPosition}
+                        disabled={!createdAssessmentId || isSaving}
+                        onChange={(e) => setTargetPosition(e.target.value)}
+                        placeholder={createdAssessmentId ? "mis. Kepala Divisi Keuangan" : "Buat draft terlebih dahulu"}
+                      />
+                    </div>
+                  )}
                 </div>
+              </section>
 
-                <div className="assessment-employee-summary" style={{ backgroundColor: "#fff7ed", border: "1px solid #ffedd5", padding: "10px 14px", borderRadius: "6px", fontSize: "11px", color: "#9a3412" }}>
-                  {selectedEmployee ? (
-                    <>
-                      <strong>{selectedEmployee.employee_code || selectedEmployee.id}</strong> &nbsp; {selectedEmployee.name} ({selectedEmployee.position || "-"} • {selectedEmployee.division || "-"})<br />
-                      <span style={{ color: "#7c2d12" }}>{selectedEmployee.education || ""}{selectedEmployee.status ? ` | Status: ${selectedEmployee.status}` : ""}</span>
-                    </>
-                  ) : "Pilih karyawan dari data yang tersedia."}
+              <section className="card form-sec" id="pn-sec-b" aria-label="B. Data Absensi & Kedisiplinan">
+                <div className="spread">
+                  <h2><span className="sec-letter">B</span>Data Absensi &amp; Kedisiplinan</h2>
+                  <span className="chip ok attendance-rate-badge">✓ Persentase Kehadiran: {formatAttendancePercentage(persentaseKehadiran)}</span>
                 </div>
-              </div>
-
-              {/* B. DATA ABSENSI */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <div className="attendance-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                  <div>
-                    <strong style={{ color: "#0f172a", fontSize: "13px" }}>B. Data Absensi &amp; Kedisiplinan</strong>
-                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Rekapitulasi kehadiran amil selama masa observasi / evaluasi kerja</span>
-                  </div>
-                  <span className="attendance-rate-badge" style={{ backgroundColor: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0", padding: "4px 10px", borderRadius: "8px", fontWeight: "bold", fontSize: "11px" }}>✓ Persentase Kehadiran: {persentaseKehadiran}%</span>
+                <div className="att-grid">
+                  {[
+                    ["HARI KERJA", hariKerja, setHariKerja, "1"],
+                    ["HADIR", hadir, setHadir, "0"],
+                    ["IZIN", izin, setIzin, "0"],
+                    ["SAKIT", sakit, setSakit, "0"],
+                    ["CUTI", cuti, setCuti, "0"],
+                    ["ALPA", alpa, setAlpa, "0"],
+                  ].map(([label, value, setValue, min], attIndex) => (
+                    <div key={label}>
+                      <span className="f">{label}</span>
+                      <input id={`pn-field-att-${attIndex}`} aria-invalid={isFieldInvalid("attendance", String(value).trim() === "") || undefined} required={isAttendanceRequired(assessmentTypeCode)} min={min} step="1" type="number" aria-label={label} value={value} onChange={(e) => setValue(e.target.value)} />
+                    </div>
+                  ))}
                 </div>
-                <div className="attendance-grid-scroll">
-                <div className="attendance-grid" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "8px", textAlign: "center" }}>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>PERIODE</span>
-                    <input type="text" value={periodeAbsensi} onChange={(e) => setPeriodeAbsensi(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "10px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>HARI KERJA</span>
-                    <input required min="1" step="1" type="number" value={hariKerja} onChange={(e) => setHariKerja(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>HADIR</span>
-                    <input required min="0" step="1" type="number" value={hadir} onChange={(e) => setHadir(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #86efac", backgroundColor: "#f0fdf4", color: "#166534", fontWeight: "bold", borderRadius: "4px", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>IZIN</span>
-                    <input required min="0" step="1" type="number" value={izin} onChange={(e) => setIzin(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>SAKIT</span>
-                    <input required min="0" step="1" type="number" value={sakit} onChange={(e) => setSakit(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>CUTI</span>
-                    <input required min="0" step="1" type="number" value={cuti} onChange={(e) => setCuti(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "4px", backgroundColor: "white", color: "#0f172a", boxSizing: "border-box" }} />
-                  </div>
-                  <div style={{ backgroundColor: "#f8fafc", padding: "8px", borderRadius: "6px", border: "1px solid #e2e8f0" }}>
-                    <span style={{ fontSize: "9px", color: "#64748b", display: "block", fontWeight: "bold" }}>ALPA</span>
-                    <input required min="0" step="1" type="number" value={alpa} onChange={(e) => setAlpa(e.target.value)} style={{ width: "100%", padding: "4px", fontSize: "11px", textAlign: "center", border: "1px solid #fca5a5", backgroundColor: "#fef2f2", color: "#991b1b", borderRadius: "4px", boxSizing: "border-box" }} />
-                  </div>
-                </div>
-              </div>
-              </div>
+                {!isAttendanceRequired(assessmentTypeCode) && (
+                  <p className="sub" style={{ marginTop: 8 }}>Absensi tidak wajib diisi untuk asesmen Rekrutmen. Jika diisi, semua isian harus lengkap dan valid.</p>
+                )}
+                <p className="sub attendance-rate-note" style={{ marginTop: 8 }}>
+                  Persentase dihitung otomatis: hadir, izin, sakit, dan dinas luar dihitung masuk.
+                  {savedBusinessTripDays > 0 ? ` Termasuk dinas luar ${savedBusinessTripDays} hari yang sudah tersimpan.` : ""}
+                </p>
+              </section>
 
               {createdAssessmentId ? (
                 <AssessmentQuestionnairePanel
                   ref={questionnaireRef}
                   assessmentId={createdAssessmentId}
-                  status="DRAFT"
+                  status={editableStatus}
+                  layout="mockup"
                   onModeChange={handleQuestionnaireModeChange}
                 />
-              ) : (
-                <PublishedQuestionBankPreview
-                  status={publishedConfigurationStatus}
-                  configuration={publishedConfiguration}
-                  assessmentTypeName={selectedAssessmentType?.name || jenisAsesmen}
-                  onManage={() => navigate("/question-bank", {
-                    state: {
-                      assessmentTypeId: publishedAssessmentTypeId,
-                      activeTab: "configurations",
-                    },
-                  })}
-                  onRetry={reloadPublishedConfiguration}
+              ) : publishedConfigurationStatus === "ready" ? (
+                <PenilaianSections
+                  prefix="pv"
+                  points={previewPoints}
+                  essays={previewEssays}
+                  disabled
+                  footer={<p className="sub" style={{ marginTop: 10 }}>Pratinjau formulir terbit. Pilih peserta dan periode, lalu klik “{startLabel}” untuk mulai mengisi.</p>}
                 />
-              )}
+              ) : null}
 
               {assessmentMode === "LEGACY" && (
-              <>
-              {/* C. PENILAIAN INDIKATOR */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <div className="assessment-indicator-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                  <div>
-                    <strong style={{ color: "#0f172a", fontSize: "13px" }}>C. Penilaian Indikator</strong>
-                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Nilai diberikan secara objektif oleh SDA. Kadiv &amp; Manager tidak dapat mengubah nilai ini.</span>
+                <section className="card form-sec" aria-label="C. Penilaian Indikator (alur lama)">
+                  <div className="spread">
+                    <h2><span className="sec-letter">C</span>Penilaian Indikator (alur lama)</h2>
+                    <span className="chip">Rata-rata: {avgSkor} / 10 · {persentaseSkor}%</span>
                   </div>
-                  <div className="assessment-score-summary" style={{ display: "flex", gap: "8px", fontSize: "11px" }}>
-                    <span style={{ backgroundColor: "#fff7ed", color: "#c2410c", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontWeight: "bold" }}>Rata-rata: {avgSkor} / 10</span>
-                    <span style={{ backgroundColor: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0", padding: "4px 10px", borderRadius: "6px", fontWeight: "bold" }}>Persentase: {persentaseSkor}%</span>
-                  </div>
-                </div>
-                <div style={{ height: "1px", backgroundColor: "#e2e8f0", margin: "12px 0" }}></div>
-                {indicators.length > 0 && Math.abs(totalIndicatorWeight - 100) > 0.001 && (
-                  <p role="status" style={{ color: "#92400e", fontSize: "10px", margin: "0 0 10px" }}>
-                    Total bobot indikator adalah {totalIndicatorWeight}%; asesmen harus memiliki total bobot 100% sebelum diajukan.
-                  </p>
-                )}
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {indicatorsLoading && <p role="status" style={{ color: "#64748b" }}>Memuat indikator untuk jenis asesmen ini...</p>}
+                  {indicators.length > 0 && Math.abs(totalIndicatorWeight - 100) > 0.001 && (
+                    <p role="status" className="sub" style={{ color: "var(--bad)" }}>
+                      Total bobot indikator adalah {totalIndicatorWeight}%; asesmen harus memiliki total bobot 100% sebelum diajukan.
+                    </p>
+                  )}
+                  {indicatorsLoading && <p role="status" className="sub">Memuat indikator untuk jenis asesmen ini...</p>}
                   {!indicatorsLoading && !formError && indicators.length === 0 && (
-                    <p role="status" style={{ color: "#64748b" }}>Belum ada indikator aktif untuk jenis asesmen {selectedAssessmentType?.name || jenisAsesmen}.</p>
+                    <p role="status" className="sub">Belum ada indikator aktif untuk jenis asesmen {objectName}.</p>
                   )}
                   {indicators.map((indicator, idx) => {
                     const score = indicatorScores[indicator.id];
                     const scaleMin = Number(indicator.scale_min ?? 1);
                     const scaleMax = Number(indicator.scale_max ?? 10);
                     return (
-                    <div className="assessment-score-item" key={indicator.id} style={{ backgroundColor: "#f8fafc", padding: "12px 14px", borderRadius: "8px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
-                      <div className="assessment-score-description" style={{ flex: 1 }}>
-                        <div className="assessment-score-title" style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
-                          <strong style={{ color: "#0f172a", fontSize: "11px" }}>{idx + 1}. {indicator.name || indicator.title}</strong>
-                          <span style={{ backgroundColor: "#e2e8f0", color: "#334155", padding: "1px 6px", borderRadius: "4px", fontSize: "9px", fontWeight: "bold" }}>Bobot: {indicator.weight ?? indicator.bobot ?? "—"}</span>
+                      <div className="score-point" key={indicator.id}>
+                        <div className="sp-head">
+                          <b>{idx + 1}. {indicator.name || indicator.title}</b>
+                          <span className="chip orange">Bobot {indicator.weight ?? indicator.bobot ?? "—"}</span>
                         </div>
-                        <span style={{ fontSize: "10px", color: "#64748b" }}>{indicator.description || indicator.deskripsi || ""}</span>
-                        <span style={{ fontSize: "10px", color: "#64748b", display: "block" }}>Skala: {scaleMin}–{scaleMax}</span>
+                        <div className="score-q">
+                          <div className="sq-text">{indicator.description || indicator.deskripsi || ""}</div>
+                          <div className="weight" style={{ minWidth: 220 }}>
+                            <input type="range" aria-label={`Nilai ${indicator.name}`} min={scaleMin} max={scaleMax} value={score ?? scaleMin} onChange={(e) => setIndicatorScores((current) => ({ ...current, [indicator.id]: Number(e.target.value) }))} />
+                            <b>{score ?? "—"} / {scaleMax}</b>
+                          </div>
+                        </div>
                       </div>
-                      <div className="assessment-score-control" style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: "180px" }}>
-                        <input type="range" min={scaleMin} max={scaleMax} value={score ?? scaleMin} onChange={(e) => setIndicatorScores((current) => ({ ...current, [indicator.id]: Number(e.target.value) }))} style={{ flex: 1, accentColor: "#ff5722", cursor: "pointer" }} />
-                        <span style={{ fontWeight: "bold", color: "#ff5722", fontSize: "12px", minWidth: "35px", textAlign: "right" }}>{score ?? "—"} / {scaleMax}</span>
-                      </div>
-                    </div>
                     );
                   })}
-                </div>
-              </div>
-              </>
+                </section>
               )}
 
-              {/* D. CATATAN WAWANCARA */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>D. Catatan Hasil Wawancara Deskriptif</strong>
-                <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "14px" }}>Uraian wawancara mendalam mencakup integritas, nilai AIK, dan kompetensi</span>
-
-                <div className="assessment-interview-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>KOMITMEN TERHADAP ORGANISASI</label>
-                    <textarea rows="2" placeholder="Kesediaan waktu, loyalitas, dan dedikasi..." value={wawancara.komitmenOrg} onChange={(e) => setWawancara({ ...wawancara, komitmenOrg: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>DESKRIPSI DIRI &amp; MOTIVASI AMIL</label>
-                    <textarea rows="2" placeholder="Kepribadian, karakter, dan motivasi berkhidmat di Lazismu..." value={wawancara.deskripsiDiri} onChange={(e) => setWawancara({ ...wawancara, deskripsiDiri: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PRESTASI, BAKAT &amp; MINAT</label>
-                    <textarea rows="2" placeholder="Pencapaian sebelumnya, keahlian khusus..." value={wawancara.prestasi} onChange={(e) => setWawancara({ ...wawancara, prestasi: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>CARA MENYELESAIKAN MASALAH (PROBLEM SOLVING)</label>
-                    <textarea rows="2" placeholder="Pendekatan dalam menghadapi tekanan atau kendala kerja..." value={wawancara.problemSolving} onChange={(e) => setWawancara({ ...wawancara, problemSolving: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>KERJASAMA TIM &amp; KOMUNIKASI</label>
-                    <textarea rows="2" placeholder="Kemampuan berkoordinasi dengan sesama amil..." value={wawancara.kerjasama} onChange={(e) => setWawancara({ ...wawancara, kerjasama: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>PENGETAHUAN AIK, ZISKA &amp; LAZISMU</label>
-                    <textarea rows="2" placeholder="Pemahaman fiqih zakat, Al-Islam Kemuhammadiyahan, pilar Lazismu..." value={wawancara.aik} onChange={(e) => setWawancara({ ...wawancara, aik: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} />
-                  </div>
+              {hasLegacyInterview && (
+              <details className="card" style={{ marginTop: 14 }} open={Object.values(wawancara).some((value) => value.trim())}>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>Catatan wawancara umum (opsional, tersimpan seperti sebelumnya)</summary>
+                <div className="fields" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                  {[
+                    ["komitmenOrg", "Komitmen terhadap organisasi"],
+                    ["deskripsiDiri", "Deskripsi diri & motivasi"],
+                    ["prestasi", "Prestasi, bakat & minat"],
+                    ["problemSolving", "Cara menyelesaikan masalah"],
+                    ["kerjasama", "Kerja sama tim & komunikasi"],
+                    ["aik", "Pengetahuan AIK, ZISKA & Lazismu"],
+                  ].map(([key, label]) => (
+                    <div key={key}>
+                      <label className="f" htmlFor={`interview-${key}`}>{label}</label>
+                      <textarea id={`interview-${key}`} rows="2" value={wawancara[key]} onChange={(e) => setWawancara({ ...wawancara, [key]: e.target.value })} />
+                    </div>
+                  ))}
                 </div>
-              </div>
+              </details>
+              )}
 
-              {/* E. PSIKOTES & KOGNITIF */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>E. Hasil Tes Psikotes &amp; Kognitif</strong>
-                <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "14px" }}>Ringkasan hasil evaluasi psikotes, kognitif, dan Al-Islam</span>
-
-                <div className="assessment-test-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>DISC PROFILE</label>
-                    <input type="text" placeholder="Dominance – Influence" onChange={(e) => setPsikotes({ ...psikotes, disc: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>TES KREAPLIN / KETELITIAN</label>
-                    <input type="text" placeholder="Kategori Baik, Ketelitian 88%" onChange={(e) => setPsikotes({ ...psikotes, kreaplin: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>TES PENGETAHUAN AIK &amp; TARJIH</label>
-                    <input type="text" placeholder="Nilai 85 (Lulus Memuaskan)" onChange={(e) => setPsikotes({ ...psikotes, aikTarjih: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }} />
-                  </div>
-                  <div>
-                    <label style={{ fontWeight: "bold", color: "#475569", display: "block", marginBottom: "4px", fontSize: "10px" }}>TES KOGNITIF &amp; ANALITIS</label>
-                    <input type="text" placeholder="Nilai 82 (Logika & Analitis Teruji)" onChange={(e) => setPsikotes({ ...psikotes, kognitif: e.target.value })} style={{ width: "100%", padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box" }} />
-                  </div>
+              <section className="card" style={{ marginTop: 14 }} aria-label="Hasil Psikotes & Kognitif">
+                <h2>Hasil Psikotes &amp; Kognitif</h2>
+                <div className="fields">
+                  {[
+                    ["disc", "DISC profile", "Dominance – Influence"],
+                    ["kreaplin", "Tes Kreaplin / ketelitian", "Kategori Baik, Ketelitian 88%"],
+                    ["aikTarjih", "Tes AIK & Tarjih", "Nilai 85"],
+                    ["kognitif", "Tes kognitif & analitis", "Nilai 82"],
+                  ].map(([key, label, placeholder]) => (
+                    <div key={key}>
+                      <label className="f" htmlFor={`test-${key}`}>{label}</label>
+                      <input id={`test-${key}`} type="text" placeholder={placeholder} value={psikotes[key]} onChange={(e) => setPsikotes({ ...psikotes, [key]: e.target.value })} />
+                    </div>
+                  ))}
                 </div>
-              </div>
+              </section>
 
-              {/* F. BUKTI DOKUMEN PENDUKUNG */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <div className="file-section-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                  <div>
-                    <strong style={{ color: "#0f172a", fontSize: "13px" }}>F. Bukti / Dokumen Pendukung — draft lokal ({uploadedFiles.length})</strong>
-                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>Pilihan berkas hanya ditampilkan di browser dan belum tersimpan di server.</span>
-                  </div>
-                  <label className="file-upload-trigger" htmlFor="file-upload-input" style={{ backgroundColor: "white", border: "1px solid #cbd5e1", padding: "5px 12px", borderRadius: "6px", fontWeight: "bold", fontSize: "11px", cursor: "pointer", color: "#334155" }}>
-                    Pilih Berkas (Draft Lokal)
-                  </label>
-                  <input
-                    id="file-upload-input"
-                    type="file"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files);
-                      const newFileList = files.map(f => ({ name: f.name, size: (f.size / (1024 * 1024)).toFixed(1) + " MB", date: new Date().toISOString().split("T")[0] }));
-                      setUploadedFiles([...uploadedFiles, ...newFileList]);
-                    }}
-                    style={{ display: "none" }}
-                  />
+              <section className="card form-sec" id="pn-sec-e" aria-label="E. Dokumen Pendukung">
+                <div className="spread"><h2><span className="sec-letter">E</span>Dokumen Pendukung</h2></div>
+                <AssessmentFilesPanel assessmentId={createdAssessmentId} title="📎 Berkas asesmen" />
+              </section>
+
+              <section className="card form-sec" id="pn-sec-f" aria-label="F. Rekomendasi & Kesimpulan SDA">
+                <div className="spread">
+                  <h2><span className="sec-letter">F</span>Rekomendasi &amp; Kesimpulan SDA</h2>
+                  <span className="sub" style={{ margin: 0 }}>{formatConclusionLength(catatanSda)}</span>
                 </div>
-
-                {uploadedFiles.length === 0 ? (
-                  <div style={{ border: "2px dashed #cbd5e1", borderRadius: "8px", padding: "20px", textAlign: "center", backgroundColor: "#f8fafc", color: "#64748b", fontSize: "11px" }}>
-                    Belum ada berkas draft lokal. Lampiran belum dapat disimpan bersama asesmen.
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {uploadedFiles.map((file, idx) => (
-                      <div className="uploaded-file-item" key={idx} style={{ border: "1px solid #e2e8f0", padding: "10px 14px", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#f8fafc" }}>
-                        <div className="uploaded-file-info">
-                          <strong style={{ fontSize: "12px", color: "#0f172a", display: "block" }}>📄 {file.name}</strong>
-                          <span style={{ fontSize: "10px", color: "#64748b" }}>{file.size} • {file.date}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setUploadedFiles(uploadedFiles.filter((_, i) => i !== idx))}
-                          style={{ backgroundColor: "#fef2f2", border: "none", color: "#ef4444", borderRadius: "6px", padding: "4px 8px", fontSize: "11px", cursor: "pointer", fontWeight: "bold" }}
-                        >
-                          🗑 Hapus
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* G. CATATAN KESIMPULAN REKOMENDASI */}
-              <div className="assessment-section" style={{ backgroundColor: "white", borderRadius: "10px", padding: "18px 20px", border: "1px solid #e2e8f0", textAlign: "left" }}>
-                <strong style={{ display: "block", color: "#0f172a", marginBottom: "2px", fontSize: "13px" }}>G. Catatan Kesimpulan &amp; Rekomendasi SDA</strong>
-                <span style={{ fontSize: "11px", color: "#64748b", display: "block", marginBottom: "10px" }}>Uraian argumen dan rekomendasi resmi untuk pertimbangan Kepala Divisi dan Manager Eksekutif</span>
-                <textarea 
-                  rows="3" 
-                  placeholder="Tuliskan catatan pertimbangan SDA, potensi pengembangan, atau rekomendasi kelulusan/promosi amil..." 
-                  value={catatanSda} 
-                  onChange={(e) => setCatatanSda(e.target.value)} 
-                  style={{ width: "100%", padding: "10px", borderRadius: "6px", border: "1px solid #cbd5e1", backgroundColor: "white", color: "#0f172a", fontSize: "11px", boxSizing: "border-box", fontFamily: "inherit" }} 
+                <p className="sub">Uraian argumen dan rekomendasi resmi untuk pertimbangan Kepala Divisi dan Manager Eksekutif.</p>
+                <textarea
+                  rows="4"
+                  style={{ marginTop: 8 }}
+                  aria-label="Catatan Kesimpulan & Rekomendasi SDA"
+                  placeholder="Tuliskan pertimbangan SDA, potensi pengembangan, dan rekomendasi…"
+                  value={catatanSda}
+                  maxLength={SDA_CONCLUSION_MAX_LENGTH}
+                  disabled={conclusionState.status !== "ready" || isSaving}
+                  onChange={(e) => setCatatanSda(e.target.value)}
                 />
-              </div>
+                <p className="sub" role={conclusionState.status === "error" ? "alert" : undefined} style={conclusionState.status === "error" ? { color: "var(--bad)" } : undefined}>
+                  {conclusionState.status === "idle"
+                    ? "Buat atau lanjutkan draft terlebih dahulu untuk mengisi catatan."
+                    : conclusionState.status === "loading"
+                      ? "Memuat catatan yang tersimpan..."
+                      : conclusionState.status === "error"
+                        ? "Catatan yang tersimpan belum berhasil dimuat. Muat ulang halaman sebelum mengubah catatan."
+                        : "Catatan tersimpan saat Anda menyimpan draft atau mengirim ke Kadiv."}
+                </p>
+              </section>
 
-              {/* TOMBOL AKSI BAWAH */}
-              <div className="assessment-bottom-actions" style={{ display: "flex", justifyContent: "flex-end", gap: "10px", paddingBottom: "30px" }}>
-                <button 
-                  type="button" 
-                  onClick={() => navigate(-1)} 
-                  style={{ backgroundColor: "white", border: "1px solid #cbd5e1", color: "#475569", padding: "8px 20px", borderRadius: "20px", fontWeight: "bold", cursor: "pointer", fontSize: "11px" }}
-                >
-                  Batal
-                </button>
-                <button 
-                  type="button" 
-                  onClick={handleSaveDraft}
-                  disabled={isSaving}
-                  style={{ backgroundColor: "white", border: "1px solid #cbd5e1", color: "#334155", padding: "8px 20px", borderRadius: "20px", fontWeight: "bold", cursor: "pointer", fontSize: "11px" }}
-                >
-                  {isSaving ? "Menyimpan..." : createdAssessmentId ? "Simpan Sebagai Draft" : "Buat / lanjutkan draft"}
-                </button>
-                <button 
-                  type="button"
-                  onClick={handleSubmitToKadiv}
-                  disabled={isSaving || employeesLoading}
-                  style={{ backgroundColor: "#ff5722", color: "white", border: "none", padding: "8px 24px", borderRadius: "20px", fontWeight: "bold", cursor: "pointer", fontSize: "11px" }}
-                >
-                  {isSaving ? "Memproses..." : createdAssessmentId ? "Submit Penilaian ke Kadiv" : "Buat draft untuk mulai"}
-                </button>
+              <div className="form-actions">
+                <button type="button" className="btn" onClick={() => navigate(-1)}>Batal</button>
+                {actionButtons}
               </div>
-
             </form>
 
+            <aside className="card sticky" aria-label="Ringkasan formulir">
+              <FormToc prefix={createdAssessmentId || publishedConfigurationStatus !== "ready" ? "pn" : "pv"} />
+              <div className="row" style={{ marginTop: 12 }}>{actionButtons}</div>
+              <div className="note info" style={{ marginTop: 12 }}>
+                <span>Struktur dikunci. Ubah di <b>Kelola Asesmen › {objectName}</b>, lalu terbitkan versi baru.</span>
+              </div>
+              <button type="button" className="btn ghost small" style={{ marginTop: 6 }} onClick={() => navigate(kelolaPathFor(assessmentTypeCode, "terbit"))}>
+                Buka Kelola Asesmen {objectName} →
+              </button>
+            </aside>
           </div>
-        </main>
-
-      </div>
-    </>
+        </div>
+      </main>
+    </div>
   );
 }

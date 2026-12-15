@@ -27,7 +27,18 @@ class QuestionBankQuestionService
         $this->authorizeSda($actor);
 
         return Question::query()
-            ->with('latestVersion')
+            ->with([
+                'latestVersion',
+                // Informasi pemakaian (hanya baca): formulir mana saja yang memuat pertanyaan ini.
+                'configurationItems:id,configuration_id,question_id',
+                'configurationItems.configuration:id,assessment_type_id,status,version_number',
+                'configurationItems.configuration.assessmentType:id,code,name',
+            ])
+            ->withExists(['versions as used_in_assessments' => fn (Builder $versionQuery) => $versionQuery->whereExists(
+                fn ($snapshot) => $snapshot->select(DB::raw(1))
+                    ->from('assessment_question_snapshots')
+                    ->whereColumn('assessment_question_snapshots.question_version_id', 'question_versions.id'),
+            )])
             ->when(
                 ($filters['archived'] ?? 'exclude') === 'exclude',
                 fn (Builder $query) => $query->whereNull('archived_at'),
@@ -172,6 +183,31 @@ class QuestionBankQuestionService
             );
 
             return $question;
+        });
+    }
+
+    /**
+     * Menghapus permanen pertanyaan yang belum pernah dipakai (tidak ada di formulir mana pun dan
+     * tidak ada di snapshot asesmen). Selain itu ditolak dengan alasan yang jelas.
+     */
+    public function deleteQuestion(User $actor, int $questionId): void
+    {
+        $actor = $this->authorizeSda($actor);
+
+        DeadlockRetry::transaction(function () use ($actor, $questionId): void {
+            $question = Question::query()->lockForUpdate()->findOrFail($questionId);
+
+            if ($reason = $question->deleteBlockReason()) {
+                throw new ConflictHttpException($reason);
+            }
+
+            $latest = $question->versions()->orderByDesc('version_number')->first();
+            $old = ['question_id' => $question->id, 'prompt' => $latest?->prompt, 'versions' => $question->versions()->count()];
+
+            $question->versions()->delete();
+            $question->delete();
+
+            $this->writeAudit($actor, 'QUESTION_DELETE', 'questions', $questionId, $old, null);
         });
     }
 

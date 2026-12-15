@@ -23,9 +23,12 @@ const PromosiManager = lazy(() => import("./pages/sda/PromosiManager"));
 const IndikatorPenilaian = lazy(() => import("./pages/sda/IndikatorPenilaian"));
 const FormulirAsesmen = lazy(() => import("./pages/sda/FormulirAsesmen"));
 const QuestionBankManagement = lazy(() => import("./pages/sda/QuestionBankManagement"));
+const SusunSoalAsesmen = lazy(() => import("./pages/sda/SusunSoalAsesmen"));
+const KelolaAsesmen = lazy(() => import("./pages/sda/KelolaAsesmen"));
 const LaporanAsesmen = lazy(() => import("./pages/sda/LaporanAsesmen"));
 const RiwayatPenilaian = lazy(() => import("./pages/sda/RiwayatPenilaian"));
 const KelolaAkun = lazy(() => import("./pages/sda/KelolaAkun"));
+const GantiPassword = lazy(() => import("./pages/auth/GantiPassword"));
 const NotifikasiSda = lazy(() => import("./pages/sda/Notifikasi"));
 const DashboardKadiv = lazy(() => import("./pages/kadiv/DashboardKadiv"));
 const ReviewPenilaianKadiv = lazy(() => import("./pages/kadiv/ReviewPenilaian"));
@@ -53,6 +56,7 @@ export default function App() {
           <Route path="/login" element={<Home />} />
           <Route path="/lupa-password" element={<LupaPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/ganti-password" element={<ProtectedRoute><GantiPassword /></ProtectedRoute>} />
 
           {/* ==================== HALAMAN BERSAMA (BISA DIBUKA SEMUA ROLE) ==================== */}
           <Route
@@ -76,6 +80,8 @@ export default function App() {
           <Route path="/promosi-manager" element={<ProtectedRoute allowedRoles={["sda"]}><PromosiManager /></ProtectedRoute>} />
           <Route path="/indikator" element={<ProtectedRoute allowedRoles={["sda"]}><IndikatorPenilaian /></ProtectedRoute>} />
           <Route path="/question-bank" element={<ProtectedRoute allowedRoles={["sda"]}><QuestionBankManagement /></ProtectedRoute>} />
+          <Route path="/susun-soal" element={<ProtectedRoute allowedRoles={["sda"]}><SusunSoalAsesmen /></ProtectedRoute>} />
+          <Route path="/kelola-asesmen/:objek" element={<ProtectedRoute allowedRoles={["sda"]}><KelolaAsesmen /></ProtectedRoute>} />
           <Route path="/formulir-asesmen" element={<ProtectedRoute allowedRoles={["sda"]}><FormulirAsesmen /></ProtectedRoute>} />
           <Route path="/laporan-asesmen" element={<ProtectedRoute allowedRoles={["sda"]}><LaporanAsesmen /></ProtectedRoute>} />
           <Route path="/riwayat-penilaian" element={<ProtectedRoute allowedRoles={["sda"]}><RiwayatPenilaian /></ProtectedRoute>} />

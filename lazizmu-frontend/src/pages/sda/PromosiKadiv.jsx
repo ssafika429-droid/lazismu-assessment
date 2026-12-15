@@ -4,9 +4,14 @@ import { reportService } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import SidebarDinamis from "../../layouts/SidebarDinamis";
 import NavbarHeader from "../../layouts/NavbarHeader";
+import DeleteDraftAction from "../../components/DeleteDraftAction";
 import PaginationControls from "../../components/PaginationControls";
+import AutoParticipantsPanel from "../../components/AutoParticipantsPanel";
+import FormulirStatusBanner from "../../components/FormulirStatusBanner";
 import { FiSearch } from "react-icons/fi";
 import "../../styles/global.css";
+import { getEmployeeStatusLabel } from "../../services/employeeStatus";
+import Alert from "../../components/Alert";
 
 export default function PromosiKadiv() {
   const navigate = useNavigate();
@@ -21,7 +26,7 @@ export default function PromosiKadiv() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadMessage, setUploadMessage] = useState("");
 
-  const { data: promosiList, pagination, isLoading, error } = useApiList(
+  const { data: promosiList, pagination, isLoading, error, reload } = useApiList(
     reportService.list,
     {
       assessment_type_code: "PROMOSI_KADIV",
@@ -32,6 +37,11 @@ export default function PromosiKadiv() {
     },
     normalizeAssessmentReportRecord,
   );
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const handleDraftDeleted = (text) => {
+    setDeleteNotice(text);
+    reload();
+  };
 
   const handleFileChange = (event) => {
     setSelectedFile(event.target.files?.[0] ?? null);
@@ -95,7 +105,8 @@ export default function PromosiKadiv() {
             
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "20px 24px", border: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px", width: "100%", boxSizing: "border-box" }}>
               <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
-                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Evaluasi &amp; Promosi Kepala Divisi</h2>
+                <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: "999px", backgroundColor: "#fc6c0d", color: "white", fontSize: "11px", fontWeight: 800, marginBottom: "6px" }}>Objek: Promosi Kadiv</span>
+                <h2 style={{ margin: "0 0 4px 0", fontSize: "18px", color: "#0f172a", fontWeight: "bold" }}>Penilaian SDA Promosi Kadiv</h2>
                 <p style={{ margin: 0, color: "#64748b", fontSize: "11px" }}>Penilaian dan seleksi amil berprestasi untuk mengemban posisi kepemimpinan setingkat Kepala Divisi.</p>
               </div>
               
@@ -108,6 +119,10 @@ export default function PromosiKadiv() {
                 </button>
               </div>
             </div>
+
+            <FormulirStatusBanner assessmentTypeCode="PROMOSI_KADIV" />
+
+            <AutoParticipantsPanel assessmentTypeCode="PROMOSI_KADIV" />
 
             {/* FILTER SEARCH & STATUS (Diposisikan agar card filter memiliki ruang ke bawah yang lapang dan zIndex maksimal) */}
             <div style={{ backgroundColor: "white", borderRadius: "10px", padding: "16px 20px", border: "1px solid #e2e8f0", marginBottom: "20px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", width: "100%", boxSizing: "border-box", position: "relative", zIndex: 1 }}>
@@ -148,6 +163,7 @@ export default function PromosiKadiv() {
               </div>
             </div>
 
+            {deleteNotice && <Alert variant="success" onClose={() => {}}>{deleteNotice}</Alert>}
             <div style={{ backgroundColor: "white", borderRadius: "10px", border: "1px solid #e2e8f0", overflow: "visible", width: "100%", boxSizing: "border-box", position: "relative", zIndex: 1 }}>
               <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "11px" }}>
                 <thead>
@@ -163,7 +179,7 @@ export default function PromosiKadiv() {
                 </thead>
                 <tbody>
                   {isLoading && <tr><td colSpan="7">Memuat data...</td></tr>}
-                  {!isLoading && error && <tr><td colSpan="7" role="alert">{error}</td></tr>}
+                  {!isLoading && error && <tr><td colSpan="7"><Alert variant="error">{error}</Alert></td></tr>}
                   {!isLoading && !error && promosiList.length === 0 && <tr><td colSpan="7">Belum ada data promosi Kepala Divisi.</td></tr>}
                   {promosiList.map((item) => (
                     <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -177,12 +193,12 @@ export default function PromosiKadiv() {
                           {item.promotion_detail?.proposed_division?.name || "—"}
                         </strong>
                         <span style={{ color: "#64748b", fontSize: "10px" }}>
-                          Jabatan tujuan: {item.promotion_detail?.proposed_position || item.posisiBaru || "Kepala Divisi"}
+                          Jabatan tujuan: {item.promotion_detail?.proposed_position || item.posisiBaru || "Belum diisi"}
                         </span>
                       </td>
                       <td style={{ padding: "12px 16px" }}>
                         <strong style={{ color: "#0f172a", display: "block", fontSize: "11px" }}>
-                          {item.employee?.status || "—"}
+                          {getEmployeeStatusLabel(item.employee?.status)}
                         </strong>
                         <span style={{ color: "#64748b", fontSize: "10px" }}>Masa kerja belum tersedia dari API</span>
                       </td>
@@ -201,9 +217,10 @@ export default function PromosiKadiv() {
                           <button onClick={() => navigate("/detail-asesmen", { state: { amil: item, menu: "promosi" } })} style={{ backgroundColor: "#f1f5f9", border: "1px solid #cbd5e1", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#334155" }}>
                             Detail
                           </button>
-                          <button onClick={() => navigate("/penilaian", { state: { amil: item } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
+                          <button onClick={() => navigate("/penilaian", { state: { amil: item, assessmentType: "PROMOSI_KADIV", from: "/promosi-kadiv" } })} style={{ backgroundColor: "#fff7ed", border: "1px solid #fdba74", padding: "4px 10px", borderRadius: "6px", fontSize: "11px", cursor: "pointer", fontWeight: "bold", color: "#c2410c" }}>
                             Edit
                           </button>
+<DeleteDraftAction item={item} onDeleted={handleDraftDeleted} />
                         </div>
                       </td>
                     </tr>
@@ -241,7 +258,7 @@ export default function PromosiKadiv() {
                     ↓ Template
                   </button>
                 </div>
-                {uploadMessage && <p role="status" style={{ margin: 0, color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning" style={{ margin: 0 }}>{uploadMessage}</Alert>}
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                   <div>
@@ -295,7 +312,7 @@ export default function PromosiKadiv() {
               </div>
 
               <div style={{ padding: "20px", overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: "16px", fontSize: "11px" }}>
-                {uploadMessage && <p role="status" style={{ color: "#b45309" }}>{uploadMessage}</p>}
+                {uploadMessage && <Alert variant="warning">{uploadMessage}</Alert>}
                 
                 <div style={{ backgroundColor: "#f0fdf4", border: "1px solid #bbf7d0", padding: "10px 14px", borderRadius: "8px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>

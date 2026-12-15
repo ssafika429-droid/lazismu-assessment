@@ -33,11 +33,17 @@ export const API_ENDPOINTS = {
   login: endpoint("VITE_API_LOGIN_PATH", "login"),
   logout: endpoint("VITE_API_LOGOUT_PATH", "logout"),
   currentUser: endpoint("VITE_API_USER_PATH", "user"),
+  changePassword: endpoint("VITE_API_CHANGE_PASSWORD_PATH", "change-password"),
+  accounts: endpoint("VITE_API_ACCOUNTS_PATH", "accounts"),
   assessmentTypes: endpoint(
     "VITE_API_ASSESSMENT_TYPES_PATH",
     "assessment-types",
   ),
   employees: endpoint("VITE_API_EMPLOYEES_PATH", "employees"),
+  assessmentParticipants: endpoint(
+    "VITE_API_ASSESSMENT_PARTICIPANTS_PATH",
+    "assessment-participants",
+  ),
   divisions: endpoint("VITE_API_DIVISIONS_PATH", "divisions"),
   indicators: endpoint("VITE_API_INDICATORS_PATH", "indicators"),
   assessments: endpoint("VITE_API_ASSESSMENTS_PATH", "assessments"),
@@ -87,6 +93,40 @@ export const authService = {
 
   logout: () =>
     API.post(`/${API_ENDPOINTS.logout}`),
+
+  changePassword: (payload) =>
+    API.post(`/${API_ENDPOINTS.changePassword}`, payload),
+};
+
+// Kelola Akun (khusus SDA). Identitas orang selalu dari tabel employees; password
+// sementara hanya ada di respons create/resetAccess dan tidak boleh disimpan di frontend.
+export const accountService = {
+  list: (params) =>
+    API.get(`/${API_ENDPOINTS.accounts}`, { params }),
+
+  searchEmployees: (params) =>
+    API.get(`/${API_ENDPOINTS.accounts}/employees`, { params }),
+
+  create: (payload) =>
+    API.post(`/${API_ENDPOINTS.accounts}`, payload),
+
+  link: (id, payload) =>
+    API.post(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/link`, payload),
+
+  unlink: (id) =>
+    API.delete(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/link`),
+
+  updateRole: (id, payload) =>
+    API.patch(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/role`, payload),
+
+  resetAccess: (id) =>
+    API.post(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/reset-access`),
+
+  deactivate: (id) =>
+    API.post(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/deactivate`),
+
+  activate: (id) =>
+    API.post(`/${API_ENDPOINTS.accounts}/${encodeURIComponent(id)}/activate`),
 };
 
 export const employeeService = {
@@ -107,6 +147,11 @@ export const employeeService = {
       `/${API_ENDPOINTS.employees}/${encodeURIComponent(id)}`,
       payload,
     ),
+};
+
+export const assessmentParticipantService = {
+  list: (params) =>
+    API.get(`/${API_ENDPOINTS.assessmentParticipants}`, { params }),
 };
 
 export const divisionService = {
@@ -142,6 +187,16 @@ export const assessmentService = {
   // Daftar asesmen
   list: (params) =>
     API.get(`/${API_ENDPOINTS.assessments}`, { params }),
+
+  // Ringkasan jumlah asesmen (total, per status, per jenis) dalam satu permintaan
+  summary: () =>
+    API.get(`/${API_ENDPOINTS.assessments}/summary`),
+
+  // Hapus draft asesmen yang belum pernah dikirim (selain itu ditolak server)
+  remove: (id) =>
+    API.delete(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}`,
+    ),
 
   // Detail asesmen
   get: (id) =>
@@ -188,6 +243,45 @@ export const assessmentService = {
   getInterview: (id) =>
     API.get(
       `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/interview`,
+    ),
+
+  // Bagian G: Catatan Kesimpulan & Rekomendasi SDA (hanya SDA, saat asesmen masih bisa diedit)
+  saveConclusion: (id, sdaConclusion) =>
+    API.put(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/conclusion`,
+      { sda_conclusion: sdaConclusion },
+    ),
+
+  // Jabatan tujuan Promosi Kadiv / Promosi Manager (hanya SDA, saat asesmen bisa diedit)
+  savePromotion: (id, proposedPosition) =>
+    API.put(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/promotion`,
+      { proposed_position: proposedPosition },
+    ),
+
+  // Bagian F: Bukti / Dokumen Pendukung (tersimpan di server, private)
+  listFiles: (id) =>
+    API.get(`/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/files`),
+
+  uploadFile: (id, file, { onUploadProgress } = {}) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return API.post(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/files`,
+      formData,
+      { onUploadProgress },
+    );
+  },
+
+  downloadFile: (id, fileId) =>
+    API.get(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/download`,
+      { responseType: "blob" },
+    ),
+
+  deleteFile: (id, fileId) =>
+    API.delete(
+      `/${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`,
     ),
 
   // Memperbarui data interview
@@ -261,6 +355,11 @@ export const questionBankService = {
         `/question-bank/questions/${encodeURIComponent(questionId)}/archive`,
       ),
 
+    deleteQuestion: (questionId) =>
+      API.delete(
+        `/question-bank/questions/${encodeURIComponent(questionId)}`,
+      ),
+
     restoreQuestion: (questionId) =>
       API.post(
         `/question-bank/questions/${encodeURIComponent(questionId)}/restore`,
@@ -308,6 +407,11 @@ export const questionBankService = {
     publishConfiguration: (configurationId) =>
       API.post(
         `/question-bank/configurations/${encodeURIComponent(configurationId)}/publish`,
+      ),
+
+    activateConfiguration: (configurationId) =>
+      API.post(
+        `/question-bank/configurations/${encodeURIComponent(configurationId)}/activate`,
       ),
 };
 

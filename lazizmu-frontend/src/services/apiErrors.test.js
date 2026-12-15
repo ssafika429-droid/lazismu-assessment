@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  getApiErrorItems,
   getApiErrorMessage,
   getQuestionBankErrorMessage,
 } from "./apiErrors.js";
@@ -98,4 +99,50 @@ test("Question Bank errors keep role messages and safely handle server and netwo
 test("non-HTTP application errors preserve their message and caller fallback", () => {
   assert.equal(getApiErrorMessage(new Error("Invalid response shape")), "Invalid response shape");
   assert.equal(getApiErrorMessage({}, "Custom fallback"), "Custom fallback");
+});
+
+test("403 membedakan akun nonaktif dan peran yang tidak berhak, pesan tak dikenal tetap umum", () => {
+  assert.match(getApiErrorMessage({ response: { status: 403, data: { message: "Akun tidak aktif." } } }), /Akun Anda tidak aktif/);
+  assert.match(
+    getApiErrorMessage({ response: { status: 403, data: { message: "Anda tidak memiliki akses ke resource ini." } } }),
+    /Peran akun yang sedang masuk tidak berhak/,
+  );
+  assert.equal(
+    getApiErrorMessage({ response: { status: 403, data: { message: "rahasia internal" } } }),
+    "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+  );
+});
+
+test("500 tetap pesan gangguan server", () => {
+  assert.equal(getApiErrorMessage({ response: { status: 500, data: {} } }), "Terjadi kesalahan pada server. Coba lagi nanti.");
+});
+
+test("422 menampilkan semua pesan validasi server secara terstruktur dan aman", () => {
+  const error = {
+    response: {
+      status: 422,
+      data: {
+        message: "The given data was invalid.",
+        errors: {
+          period: ["Periode wajib diisi.", "Periode wajib diisi."],
+          position: ["Jabatan tujuan wajib diisi."],
+          sql: ["SQLSTATE[23000]: Integrity constraint violation at /var/www/app/X.php:12"],
+          trace: ["Illuminate\\Database\\QueryException"],
+          bad: [{ nested: true }, 42],
+        },
+      },
+    },
+  };
+  assert.deepEqual(getApiErrorItems(error), ["Periode wajib diisi.", "Jabatan tujuan wajib diisi."]);
+  assert.equal(getApiErrorMessage(error), "Periode wajib diisi. Jabatan tujuan wajib diisi.");
+});
+
+test("422 dengan format tidak dikenali memakai pesan cadangan", () => {
+  const fallback = "Periksa kembali data yang diisi.";
+  for (const errors of [undefined, null, [], "teks", { a: ["SQLSTATE[HY000] boom"] }]) {
+    const error = { response: { status: 422, data: { message: "Exception at X.php:1", errors } } };
+    assert.deepEqual(getApiErrorItems(error), []);
+    assert.equal(getApiErrorMessage(error), fallback);
+  }
+  assert.deepEqual(getApiErrorItems({ response: { status: 500, data: { errors: { a: ["x"] } } } }), []);
 });
